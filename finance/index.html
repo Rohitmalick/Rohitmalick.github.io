@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#bfdbfe">
+  <meta name="description" content="Private personal finance tracker for income, expenses and savings, connected to your Google Sheet.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="../icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="../icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>My Finance — Personal Budget Tracker</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main class="main-wrapper">
+    <header class="top-navbar">
+      <div class="brand">
+        <h1>Personal Budget Tracker</h1>
+        <small>Monthly money overview · INR (₹)</small>
+      </div>
+      <div class="nav-actions">
+        <span id="syncStatus" class="sync-pill">Not connected</span>
+        <a id="sheetLink" class="btn" href="#" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
+        <button id="settingsBtn" class="btn" type="button">Settings</button>
+      </div>
+    </header>
+
+    <section id="setupPanel" class="setup-panel">
+      <h2>Connect your Google Spreadsheet</h2>
+      <p class="muted">This PWA uses your existing <strong>My Personal Finance Tracker</strong> spreadsheet. Your Google OAuth client ID and spreadsheet ID are saved only in this browser. Google will ask you to authorize access to Sheets.</p>
+      <div class="setup-grid">
+        <label>Google OAuth Client ID
+          <input id="clientIdInput" type="text" placeholder="...apps.googleusercontent.com" autocomplete="off">
+        </label>
+        <label>Spreadsheet URL or ID
+          <input id="spreadsheetInput" type="text" placeholder="Paste your Google Sheets URL or ID" autocomplete="off">
+        </label>
+      </div>
+      <div class="setup-actions">
+        <button id="saveSettingsBtn" class="btn btn-primary" type="button">Save settings</button>
+        <button id="connectBtn" class="btn btn-green" type="button">Connect Google</button>
+      </div>
+      <p class="tiny muted">Need an OAuth Client ID? Follow the setup guide we provide after this app is published. Never enter a client secret or password here.</p>
+    </section>
+
+    <nav class="tab-menu" aria-label="Tracker sections">
+      <button class="tab-trigger active-tab" data-tab="Dashboard" type="button">Summary Dashboard</button>
+      <button class="tab-trigger" data-tab="income" type="button">Income Sheet</button>
+      <button class="tab-trigger" data-tab="expense" type="button">Expense Sheet</button>
+      <button class="tab-trigger" data-tab="savings" type="button">Savings Sheet</button>
+    </nav>
+
+    <section id="tabContentDashboard" class="tab-page active-page">
+      <div class="toolbar">
+        <div><h2 class="section-heading">📊 Financial Position Summary</h2><div class="notice">Cash balance = income − expenses − savings contributions.</div></div>
+        <div class="toolbar-left"><label for="monthFilter" class="notice">Report month</label><input id="monthFilter" class="month-filter" type="month"></div>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-card card-inc"><small>MONTHLY INCOME</small><h2 id="sumIncome">₹0.00</h2></div>
+        <div class="metric-card card-exp"><small>MONTHLY EXPENSES</small><h2 id="sumExpenses">₹0.00</h2></div>
+        <div class="metric-card card-sav"><small>MONTHLY SAVINGS</small><h2 id="sumSavings">₹0.00</h2></div>
+        <div class="metric-card card-bal"><small>CASH BALANCE</small><h2 id="sumCashBalance">₹0.00</h2></div>
+      </div>
+      <div id="percentageSpentText" class="ratio-text">Percentage of income spent: 0%</div>
+      <h2 class="section-heading">🗓️ Fast Add Spend Toggles</h2>
+      <div id="fastAddGrid" class="checkbox-grid"><div class="notice">Connect Google to load quick-add items.</div></div>
+      <div class="preset-tools"><button id="addSelectedBtn" class="btn btn-green" type="button">➕ Add selected transactions</button><button id="addPresetBtn" class="btn" type="button">＋ Add quick expense</button><button id="refreshBtn" class="btn" type="button">↻ Refresh</button><button id="exportBtn" class="btn" type="button">Export CSV</button></div>
+      <div class="dashboard-lower">
+        <div class="panel"><h3>Expense breakdown</h3><div id="expenseBreakdown" class="notice">No expenses for this month yet.</div></div>
+        <div class="panel"><h3>Savings value overview</h3><div id="savingsOverview" class="notice">No savings recorded for this month yet.</div></div>
+      </div>
+    </section>
+
+    <section id="tabContentincome" class="tab-page">
+      <h2 class="section-heading">Monthly Income Sheet Entries</h2>
+      <form id="incomeForm" class="form-grid" data-type="income">
+        <div class="field"><label>INCOME SOURCE</label><input name="source" placeholder="e.g. Monthly salary" required maxlength="100"></div>
+        <div class="field"><label>CATEGORY</label><select name="category"><option>Salary</option><option>Bonus</option><option>Business</option><option>Interest</option><option>Misc</option><option>Other</option></select></div>
+        <div class="field"><label>DATE</label><input name="date" type="date" required></div>
+        <div class="field"><label>AMOUNT (₹)</label><input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
+        <div class="field field-notes"><label>NOTES (OPTIONAL)</label><input name="notes" placeholder="Add a note"></div>
+        <button class="btn btn-primary" type="submit">Insert Row</button>
+      </form>
+      <div class="table-wrap"><table><thead><tr><th>Srno.</th><th>Income Source</th><th>Category</th><th>Date</th><th>Day</th><th>Amount</th><th>Month</th><th>Action</th></tr></thead><tbody id="incomeTableBody"></tbody></table></div>
+    </section>
+
+    <section id="tabContentexpense" class="tab-page">
+      <h2 class="section-heading">Monthly Expense Sheet Entries</h2>
+      <form id="expenseForm" class="form-grid" data-type="expense">
+        <div class="field"><label>EXPENSE ITEM</label><input name="source" placeholder="e.g. Groceries" required maxlength="100"></div>
+        <div class="field"><label>CATEGORY</label><select name="category"><option>Food and groceries</option><option>Rent and household</option><option>Shopping</option><option>Travel and transport</option><option>Utilities and bills</option><option>Medical</option><option>Entertainment</option><option>Education</option><option>EMIs and loans</option><option>Other expenses</option></select></div>
+        <div class="field"><label>DATE</label><input name="date" type="date" required></div>
+        <div class="field"><label>AMOUNT (₹)</label><input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
+        <div class="field field-notes"><label>NOTES (OPTIONAL)</label><input name="notes" placeholder="Add a note"></div>
+        <button class="btn btn-primary" type="submit">Insert Row</button>
+      </form>
+      <div class="table-wrap"><table><thead><tr><th>Srno.</th><th>Expense Source</th><th>Category</th><th>Date</th><th>Day</th><th>Amount</th><th>Month</th><th>Action</th></tr></thead><tbody id="expensesTableBody"></tbody></table></div>
+    </section>
+
+    <section id="tabContentsavings" class="tab-page">
+      <h2 class="section-heading">Monthly Savings Sheet Entries</h2>
+      <div class="notice">Savings includes bank savings and investment holdings together. Add the amount contributed and, when relevant, its latest current value.</div>
+      <form id="savingsForm" class="form-grid" data-type="savings">
+        <div class="field"><label>SAVINGS / HOLDING</label><input name="source" placeholder="e.g. Emergency fund / SIP" required maxlength="100"></div>
+        <div class="field"><label>CATEGORY</label><select name="category"><option>Bank Savings</option><option>Mutual Funds / SIP</option><option>Stocks</option><option>Fixed Deposit / RD</option><option>Gold</option><option>Crypto</option><option>Emergency</option><option>Goal</option><option>Other</option></select></div>
+        <div class="field"><label>DATE</label><input name="date" type="date" required></div>
+        <div class="field"><label>CONTRIBUTION (₹)</label><input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
+        <div class="field"><label>CURRENT VALUE (₹)</label><input name="currentValue" type="number" min="0" step="0.01" placeholder="Optional"></div>
+        <div class="field field-notes"><label>NOTES (OPTIONAL)</label><input name="notes" placeholder="Units, folio, goal or other note"></div>
+        <button class="btn btn-primary" type="submit">Insert Row</button>
+      </form>
+      <div class="table-wrap"><table><thead><tr><th>Srno.</th><th>Savings Source</th><th>Category</th><th>Date</th><th>Day</th><th>Contribution</th><th>Current Value</th><th>Gain / Loss</th><th>Action</th></tr></thead><tbody id="savingsTableBody"></tbody></table></div>
+    </section>
+
+    <section class="import-block">
+      <div><strong>📂 Import Bank Statement (CSV)</strong><div class="notice">CSV rows are read on this page and added to Income / Expenses.</div></div>
+      <input id="bankStatementFile" type="file" accept=".csv,text/csv">
+    </section>
+    <footer class="footnote">Your records are stored in your Google Spreadsheet. The app refreshes from Sheets regularly; direct spreadsheet edits appear in the app on the next sync.</footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

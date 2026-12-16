@@ -145,7 +145,7 @@
       <div class="credit-page-heading">
         <div>
           <h2 class="section-heading">Credit Card Tracker</h2>
-          <p class="notice">Track AXIS, ICICI and HDFC purchases, one-time payments and EMIs. Paid transactions are linked to your Expenses sheet.</p>
+          <p class="notice">Track AXIS, ICICI and HDFC purchases, EMI charges, monthly statements and bill payments. Card purchases link to Expenses; bill repayments are tracked separately.</p>
         </div>
         <button id="viewCardExpensesBtn" class="btn" type="button">View linked Expenses ↗</button>
       </div>
@@ -221,14 +221,67 @@
       <section class="credit-records-panel">
         <div class="credit-records-heading">
           <h3>Credit Card Purchases &amp; EMI Schedule</h3>
-          <span class="notice">One-time purchases post immediately; EMI entries post when marked paid.</span>
+          <span class="notice">One-time purchases post immediately. Post each EMI charge when it appears on your statement.</span>
         </div>
         <div class="table-wrap">
           <table class="credit-table">
-            <thead><tr><th>Card</th><th>Type</th><th>Description</th><th>Purchase Date</th><th>Purchase Amount</th><th>EMI Plan</th><th>Paid</th><th>Outstanding</th><th>Next EMI</th><th>Expense Link / Action</th></tr></thead>
+            <thead><tr><th>Card</th><th>Type</th><th>Description</th><th>Purchase Date</th><th>Purchase Amount</th><th>EMI Plan</th><th>EMIs Posted</th><th>EMI Balance</th><th>Next EMI</th><th>Expense Link / Action</th></tr></thead>
             <tbody id="creditCardsTableBody"><tr><td colspan="10" class="empty">Connect Google to load credit card records.</td></tr></tbody>
           </table>
         </div>
+      </section>
+
+      <section class="credit-bills-section">
+        <div class="credit-bills-intro">
+          <div>
+            <h3>Monthly Credit Card Statements &amp; Payments</h3>
+            <p>Statement cycle: <strong>17th of previous month through 16th of statement month</strong>. Statement generated around the <strong>15th–16th</strong>; payment window is <strong>1st–4th of the following month</strong>.</p>
+            <p class="tiny muted">Example: 17 March–16 April purchases → April statement → pay between 1–4 May. Bill payment is a settlement, not a second expense.</p>
+          </div>
+        </div>
+
+        <section class="credit-form-panel bill-payment-panel">
+          <h3>＋ Record / Update a Credit Card Bill Payment</h3>
+          <form id="cardBillPaymentForm" class="credit-form-grid bill-payment-grid">
+            <div class="field">
+              <label>STATEMENT</label>
+              <select name="billId" id="billSelect" required>
+                <option value="">Connect and load statements</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>ACTUAL STATEMENT AMOUNT (₹)</label>
+              <input name="statementAmount" id="billStatementAmount" type="number" min="0.01" step="0.01" required>
+            </div>
+            <div class="field">
+              <label>TOTAL PAID SO FAR (₹)</label>
+              <input name="amountPaid" id="billAmountPaid" type="number" min="0" step="0.01" value="0" required>
+            </div>
+            <div class="field">
+              <label>PAYMENT DATE</label>
+              <input name="paymentDate" id="billPaymentDate" type="date">
+            </div>
+            <div class="field bill-notes-field">
+              <label>NOTES (OPTIONAL)</label>
+              <input name="notes" id="billPaymentNotes" placeholder="UPI / bank transfer reference (no card details)">
+            </div>
+            <button class="btn btn-primary" id="saveBillPaymentBtn" type="submit">Save Bill Payment</button>
+          </form>
+          <p class="tiny muted">Enter the actual bill amount shown by your bank. For a partial payment, update “Total paid so far” as the cumulative amount. This form does not add a second expense.</p>
+        </section>
+
+        <section class="credit-records-panel">
+          <div class="credit-records-heading">
+            <h3>Statement History</h3>
+            <span class="notice">Tracked expenses are compared with the actual statement amount.</span>
+          </div>
+          <div class="table-wrap">
+            <table class="credit-table bill-table">
+              <thead><tr><th>Card</th><th>Cycle</th><th>Statement Generated</th><th>Tracked Expenses</th><th>Statement Amount</th><th>Payment Window</th><th>Paid So Far</th><th>Payment Date</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="cardBillsTableBody"><tr><td colspan="10" class="empty">No statements yet. Card purchases will be grouped into monthly statements.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
       </section>
     </section>
 

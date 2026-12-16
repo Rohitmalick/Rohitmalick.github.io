@@ -57,6 +57,7 @@
       <button class="tab-trigger" data-tab="income" type="button">Income Sheet</button>
       <button class="tab-trigger" data-tab="expense" type="button">Expense Sheet</button>
       <button class="tab-trigger" data-tab="savings" type="button">Savings Sheet</button>
+      <button class="tab-trigger" data-tab="creditCards" type="button">Credit Cards</button>
     </nav>
 
     <section id="tabContentDashboard" class="tab-page active-page dashboard-page">
@@ -140,6 +141,97 @@
       </section>
     </section>
 
+    <section id="tabContentcreditCards" class="tab-page credit-card-page">
+      <div class="credit-page-heading">
+        <div>
+          <h2 class="section-heading">Credit Card Tracker</h2>
+          <p class="notice">Track AXIS, ICICI and HDFC purchases, one-time payments and EMIs. Paid transactions are linked to your Expenses sheet.</p>
+        </div>
+        <button id="viewCardExpensesBtn" class="btn" type="button">View linked Expenses ↗</button>
+      </div>
+
+      <div class="credit-summary-grid">
+        <article class="credit-summary-card axis-card"><small>AXIS · THIS QUARTER</small><strong id="axisSpend">₹0.00</strong><span>Posted card expenses</span></article>
+        <article class="credit-summary-card icici-card"><small>ICICI · THIS QUARTER</small><strong id="iciciSpend">₹0.00</strong><span>Posted card expenses</span></article>
+        <article class="credit-summary-card hdfc-card"><small>HDFC · THIS QUARTER</small><strong id="hdfcSpend">₹0.00</strong><span>Posted card expenses</span></article>
+        <article class="credit-summary-card emi-card"><small>MONTHLY EMI COMMITMENT</small><strong id="monthlyEmiTotal">₹0.00</strong><span>Remaining active EMIs</span></article>
+      </div>
+
+      <section class="credit-form-panel">
+        <h3>＋ Add Credit Card Purchase</h3>
+        <form id="creditCardForm" class="credit-form-grid">
+          <div class="field">
+            <label>CREDIT CARD</label>
+            <select name="card" required>
+              <option value="AXIS">AXIS</option>
+              <option value="ICICI">ICICI</option>
+              <option value="HDFC">HDFC</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>PAYMENT TYPE</label>
+            <select name="paymentType" id="cardPaymentType" required>
+              <option value="One-time">One-Time Payment</option>
+              <option value="EMI">EMI</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>MERCHANT / DESCRIPTION</label>
+            <input name="source" placeholder="e.g. Laptop, groceries, flight" required maxlength="120">
+          </div>
+          <div class="field">
+            <label>EXPENSE CATEGORY</label>
+            <select name="category">
+              <option>Shopping</option><option>Food and groceries</option><option>Rent and household</option><option>Travel and transport</option><option>Utilities and bills</option><option>Medical</option><option>Entertainment</option><option>Education</option><option>EMIs and loans</option><option>Other expenses</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>PURCHASE DATE</label>
+            <input name="purchaseDate" type="date" required>
+          </div>
+          <div class="field">
+            <label>PURCHASE AMOUNT (₹)</label>
+            <input name="purchaseAmount" id="cardPurchaseAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required>
+          </div>
+          <div id="emiFields" class="emi-fields" hidden>
+            <div class="field">
+              <label>EMI TENURE</label>
+              <select name="emiTenure" id="emiTenure">
+                <option value="3">3 months</option><option value="6">6 months</option><option value="9">9 months</option><option value="12" selected>12 months</option><option value="18">18 months</option><option value="24">24 months</option><option value="36">36 months</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>MONTHLY EMI (₹)</label>
+              <input name="monthlyEmi" id="monthlyEmiInput" type="number" min="0.01" step="0.01" placeholder="Enter statement EMI">
+            </div>
+            <div class="field">
+              <label>FIRST EMI DATE</label>
+              <input name="emiStartDate" type="date">
+            </div>
+          </div>
+          <div class="field credit-notes-field">
+            <label>NOTES (OPTIONAL)</label>
+            <input name="notes" placeholder="Card last 4 digits, reference or details (never enter full card number)">
+          </div>
+          <button class="btn btn-primary" id="saveCardPurchaseBtn" type="submit">Save Purchase</button>
+        </form>
+        <p class="tiny muted">For EMI, enter the actual monthly instalment from your card statement. It defaults to purchase amount ÷ tenure and can be adjusted for interest or fees.</p>
+      </section>
+
+      <section class="credit-records-panel">
+        <div class="credit-records-heading">
+          <h3>Credit Card Purchases &amp; EMI Schedule</h3>
+          <span class="notice">One-time purchases post immediately; EMI entries post when marked paid.</span>
+        </div>
+        <div class="table-wrap">
+          <table class="credit-table">
+            <thead><tr><th>Card</th><th>Type</th><th>Description</th><th>Purchase Date</th><th>Purchase Amount</th><th>EMI Plan</th><th>Paid</th><th>Outstanding</th><th>Next EMI</th><th>Expense Link / Action</th></tr></thead>
+            <tbody id="creditCardsTableBody"><tr><td colspan="10" class="empty">Connect Google to load credit card records.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
     <section id="tabContentincome" class="tab-page">
       <h2 class="section-heading">Monthly Income Sheet Entries</h2>
       <form id="incomeForm" class="form-grid" data-type="income">
@@ -160,10 +252,11 @@
         <div class="field"><label>CATEGORY</label><select name="category"><option>Food and groceries</option><option>Rent and household</option><option>Shopping</option><option>Travel and transport</option><option>Utilities and bills</option><option>Medical</option><option>Entertainment</option><option>Education</option><option>EMIs and loans</option><option>Other expenses</option></select></div>
         <div class="field"><label>DATE</label><input name="date" type="date" required></div>
         <div class="field"><label>AMOUNT (₹)</label><input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
+        <div class="field"><label>PAID USING</label><select name="paymentMethod"><option value="Cash / UPI / Bank">Cash / UPI / Bank</option><option value="AXIS Credit Card">AXIS Credit Card</option><option value="ICICI Credit Card">ICICI Credit Card</option><option value="HDFC Credit Card">HDFC Credit Card</option></select></div>
         <div class="field field-notes"><label>NOTES (OPTIONAL)</label><input name="notes" placeholder="Add a note"></div>
         <button class="btn btn-primary" type="submit">Insert Row</button>
       </form>
-      <div class="table-wrap"><table><thead><tr><th>Srno.</th><th>Expense Source</th><th>Category</th><th>Date</th><th>Day</th><th>Amount</th><th>Month</th><th>Action</th></tr></thead><tbody id="expensesTableBody"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Srno.</th><th>Expense Source</th><th>Category</th><th>Date</th><th>Day</th><th>Amount</th><th>Month</th><th>Paid Using</th><th>Action</th></tr></thead><tbody id="expensesTableBody"></tbody></table></div>
     </section>
 
     <section id="tabContentsavings" class="tab-page">

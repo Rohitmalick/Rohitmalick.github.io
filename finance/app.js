@@ -302,7 +302,7 @@ function parseStatementRows(inputRows,origin){
       const raw=row[layout.amount],signed=statementAmount(raw);if(!signed)continue;
       const isCredit=/\b(cr|credit|deposit|deposited|refund|interest credited)\b/i.test(typeText)&&!/\b(dr|debit|withdrawal)\b/i.test(typeText);
       const isDebit=/\b(dr|debit|withdrawal|withdrawn|purchase)\b/i.test(typeText)||signed<0;
-      const income=isCredit&&!isDebit&&signed>0;
+      const income=(isCredit&&!isDebit&&signed>0)||(!isDebit&&!isCredit&&layout.type<0&&signed>0);
       out.push({type:income?'income':'expense',source:source||'Bank transaction',category:income?'Misc':'Other expenses',date,amount:Math.abs(signed),origin});
     }
   }

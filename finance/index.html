@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#bfdbfe">
+  <meta name="theme-color" content="#171b30">
   <meta name="description" content="Private personal finance tracker for income, expenses and savings, connected to your Google Sheet.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="../icon.png" type="image/png">
@@ -17,13 +17,20 @@
   <main class="main-wrapper">
     <header class="top-navbar">
       <div class="brand">
-        <h1>Personal Budget Tracker</h1>
-        <small>Monthly money overview · INR (₹)</small>
+        <h1>Budget Tracker</h1>
+        <small id="periodSubtitle">Quarterly money overview · INR (₹)</small>
       </div>
-      <div class="nav-actions">
-        <span id="syncStatus" class="sync-pill">Not connected</span>
-        <a id="sheetLink" class="btn" href="#" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
-        <button id="settingsBtn" class="btn" type="button">Settings</button>
+      <div class="header-tools">
+        <div class="period-control">
+          <label for="monthFilter">Report period</label>
+          <input id="monthFilter" type="month" aria-label="Choose a month within the quarter">
+          <span id="quarterLabel" class="quarter-pill">Q4 2026</span>
+        </div>
+        <div class="nav-actions">
+          <span id="syncStatus" class="sync-pill">Not connected</span>
+          <a id="sheetLink" class="btn" href="#" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
+          <button id="settingsBtn" class="btn" type="button">Settings</button>
+        </div>
       </div>
     </header>
 
@@ -52,25 +59,85 @@
       <button class="tab-trigger" data-tab="savings" type="button">Savings Sheet</button>
     </nav>
 
-    <section id="tabContentDashboard" class="tab-page active-page">
-      <div class="toolbar">
-        <div><h2 class="section-heading">📊 Financial Position Summary</h2><div class="notice">Cash balance = income − expenses − savings contributions.</div></div>
-        <div class="toolbar-left"><label for="monthFilter" class="notice">Report month</label><input id="monthFilter" class="month-filter" type="month"></div>
-      </div>
+    <section id="tabContentDashboard" class="tab-page active-page dashboard-page">
       <div class="metrics-grid">
-        <div class="metric-card card-inc"><small>MONTHLY INCOME</small><h2 id="sumIncome">₹0.00</h2></div>
-        <div class="metric-card card-exp"><small>MONTHLY EXPENSES</small><h2 id="sumExpenses">₹0.00</h2></div>
-        <div class="metric-card card-sav"><small>MONTHLY SAVINGS</small><h2 id="sumSavings">₹0.00</h2></div>
-        <div class="metric-card card-bal"><small>CASH BALANCE</small><h2 id="sumCashBalance">₹0.00</h2></div>
+        <article class="metric-card card-inc">
+          <small>TOTAL INCOME</small>
+          <h2 id="sumIncome">₹0.00</h2>
+          <p id="incomeMeta">0 deposits this quarter</p>
+        </article>
+        <article class="metric-card card-exp">
+          <small>TOTAL EXPENSES</small>
+          <h2 id="sumExpenses">₹0.00</h2>
+          <p id="expensesMeta">0 transactions this quarter</p>
+        </article>
+        <article class="metric-card card-sav">
+          <small>NET SAVINGS</small>
+          <h2 id="sumSavings">₹0.00</h2>
+          <p id="netSavingsMeta">Income remaining after expenses</p>
+        </article>
+        <article class="metric-card card-rate">
+          <small>SAVINGS RATE</small>
+          <h2 id="sumCashBalance">0.0%</h2>
+          <p>Of total income saved</p>
+        </article>
       </div>
-      <div id="percentageSpentText" class="ratio-text">Percentage of income spent: 0%</div>
-      <h2 class="section-heading">🗓️ Fast Add Spend Toggles</h2>
-      <div id="fastAddGrid" class="checkbox-grid"><div class="notice">Connect Google to load quick-add items.</div></div>
-      <div class="preset-tools"><button id="addSelectedBtn" class="btn btn-green" type="button">➕ Add selected transactions</button><button id="addPresetBtn" class="btn" type="button">＋ Add quick expense</button><button id="refreshBtn" class="btn" type="button">↻ Refresh</button><button id="exportBtn" class="btn" type="button">Export CSV</button></div>
+
+      <div class="charts-grid">
+        <section class="chart-card">
+          <h2>Spending by Category</h2>
+          <div class="donut-layout">
+            <div class="donut-chart" id="expenseDonut" role="img" aria-label="Expense distribution by category">
+              <div class="donut-hole">
+                <strong id="donutTotal">₹0.00</strong>
+                <span>Total expenses</span>
+              </div>
+            </div>
+            <div id="expenseLegend" class="donut-legend">
+              <span class="muted">No expenses for this quarter yet.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="chart-card">
+          <h2>Month-over-Month Spending</h2>
+          <div id="monthChart" class="month-chart">
+            <div class="empty-chart">Connect Google Sheets to see monthly activity.</div>
+          </div>
+          <div class="chart-legend">
+            <span><i class="legend-dot income-dot"></i>Income</span>
+            <span><i class="legend-dot expense-dot"></i>Expenses</span>
+          </div>
+        </section>
+      </div>
+
+      <section class="top-spending-section">
+        <h2>Top Spending Categories</h2>
+        <div id="topCategories" class="top-categories">
+          <div class="empty-card">No expenses recorded for this quarter yet.</div>
+        </div>
+      </section>
+
+      <section class="fast-add-section">
+        <h2>🗓️ Fast Add Spend Toggles</h2>
+        <div id="fastAddGrid" class="checkbox-grid"><div class="notice">Connect Google to load quick-add items.</div></div>
+        <div class="preset-tools">
+          <button id="addSelectedBtn" class="btn btn-green" type="button">➕ Add selected transactions</button>
+          <button id="addPresetBtn" class="btn" type="button">＋ Add quick expense</button>
+          <button id="refreshBtn" class="btn" type="button">↻ Refresh</button>
+          <button id="exportBtn" class="btn" type="button">Export CSV</button>
+        </div>
+      </section>
+
       <div class="dashboard-lower">
-        <div class="panel"><h3>Expense breakdown</h3><div id="expenseBreakdown" class="notice">No expenses for this month yet.</div></div>
-        <div class="panel"><h3>Savings value overview</h3><div id="savingsOverview" class="notice">No savings recorded for this month yet.</div></div>
+        <section class="panel"><h3>Expense breakdown</h3><div id="expenseBreakdown" class="notice">No expenses for this quarter yet.</div></section>
+        <section class="panel"><h3>Savings value overview</h3><div id="savingsOverview" class="notice">No savings recorded for this quarter yet.</div></section>
       </div>
+
+      <section class="import-block">
+        <div><strong>📂 Import Bank Statement (CSV)</strong><div class="notice">CSV rows are read on this page and added to Income / Expenses.</div></div>
+        <input id="bankStatementFile" type="file" accept=".csv,text/csv">
+      </section>
     </section>
 
     <section id="tabContentincome" class="tab-page">
@@ -114,10 +181,6 @@
       <div class="table-wrap"><table><thead><tr><th>Srno.</th><th>Savings Source</th><th>Category</th><th>Date</th><th>Day</th><th>Contribution</th><th>Current Value</th><th>Gain / Loss</th><th>Action</th></tr></thead><tbody id="savingsTableBody"></tbody></table></div>
     </section>
 
-    <section class="import-block">
-      <div><strong>📂 Import Bank Statement (CSV)</strong><div class="notice">CSV rows are read on this page and added to Income / Expenses.</div></div>
-      <input id="bankStatementFile" type="file" accept=".csv,text/csv">
-    </section>
     <footer class="footnote">Your records are stored in your Google Spreadsheet. The app refreshes from Sheets regularly; direct spreadsheet edits appear in the app on the next sync.</footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

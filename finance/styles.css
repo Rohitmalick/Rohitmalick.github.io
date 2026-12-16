@@ -189,3 +189,23 @@ tr:hover{background:#f8fafc}
 .credit-table td{vertical-align:middle}
 @media(max-width:900px){.credit-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.credit-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.credit-notes-field{grid-column:span 2}}
 @media(max-width:600px){.credit-summary-grid{gap:8px}.credit-summary-card{padding:11px 10px}.credit-summary-card strong{font-size:17px}.credit-form-panel,.credit-records-panel{padding:12px}.credit-form-grid{grid-template-columns:1fr 1fr;gap:9px}.credit-form-grid .field{min-width:0}.credit-notes-field{grid-column:span 2}.credit-page-heading{align-items:flex-start}.credit-page-heading .btn{width:100%}}
+
+/* Monthly credit-card statement and bill payment panel */
+.credit-bills-section{margin:18px 0 8px}
+.credit-bills-intro{padding:15px 16px;border:1px solid #d8e4f3;border-left:4px solid #3478e5;border-radius:10px;background:#f6f9ff}
+.credit-bills-intro h3,.credit-bills-intro p{margin:0 0 6px}
+.credit-bills-intro h3{font-size:14px;color:#27364b}
+.credit-bills-intro p{color:#5d6a7b;font-size:12px}
+.credit-bills-intro p:last-child{margin-bottom:0}
+.bill-payment-panel{margin-top:13px}
+.bill-payment-grid{grid-template-columns:1.5fr 1fr 1fr 1fr 1.4fr auto}
+.bill-notes-field{grid-column:span 1}
+.bill-table{min-width:1150px}
+.bill-status{display:inline-flex;padding:5px 8px;border-radius:20px;font-size:10px;font-weight:750;white-space:nowrap}
+.bill-paid{background:#e4f7ed;color:#13734d}
+.bill-late{background:#fff0e8;color:#b34d19}
+.bill-partial{background:#fff4d8;color:#946200}
+.bill-upcoming{background:#eaf1ff;color:#315eaa}
+.bill-overdue{background:#fee9e9;color:#b3262e}
+@media(max-width:900px){.bill-payment-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bill-notes-field{grid-column:span 2}}
+@media(max-width:600px){.credit-bills-intro{padding:12px}.bill-payment-grid{grid-template-columns:1fr 1fr}.bill-notes-field{grid-column:span 2}.bill-payment-grid>.btn{grid-column:span 2}}

@@ -44,12 +44,27 @@ Expected tabs:
 - Expenses
 - Savings
 - Fast Add
+- Credit Cards (created automatically by the PWA)
+- Card Bills (created automatically by the PWA)
 
-Income, Expenses and Savings use:
+Income and Savings use:
 `id, source, category, date, day, month, amount, currentValue, notes, updatedAt, deleted, origin`
+
+Expenses keeps those original columns and adds:
+`Payment Method, Credit Card ID, Installment No.`
 
 Fast Add uses:
 `id, name, category, amount, enabled, updatedAt`
+
+Credit Cards stores card purchases and EMI plans. Card Bills stores statement-cycle totals and bill-payment records. The PWA creates these two tabs and their headings on first sync. It also adds the three credit-card link columns at the end of Expenses without replacing existing records.
+
+### Credit card statement rule
+- Statement cycle: 17th of the previous month through the 16th of the statement month.
+- Statement is treated as generated on the 16th (within the 15th–16th window).
+- Payment window: 1st–4th of the following month.
+- Example: purchases dated 17 March–16 April belong to the April statement, generated around 16 April, and due for payment between 1–4 May.
+- One-time card purchases are linked to Expenses on the purchase date. EMI charges are linked to Expenses on their scheduled monthly EMI date when the user posts them.
+- Recording the statement amount and bill payment in Card Bills is a settlement record only; it does not create another expense, preventing double-counting.
 
 The Savings area combines bank savings and investments (SIP, mutual funds, stocks, FD/RD, gold, crypto, goals). There is no separate Investments tab.
 

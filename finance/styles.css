@@ -209,3 +209,24 @@ tr:hover{background:#f8fafc}
 .bill-overdue{background:#fee9e9;color:#b3262e}
 @media(max-width:900px){.bill-payment-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bill-notes-field{grid-column:span 2}}
 @media(max-width:600px){.credit-bills-intro{padding:12px}.bill-payment-grid{grid-template-columns:1fr 1fr}.bill-notes-field{grid-column:span 2}.bill-payment-grid>.btn{grid-column:span 2}}
+
+/* Monthly payment reminder popup */
+.reminder-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:16px;background:rgba(15,23,42,.62)}
+.reminder-backdrop[hidden]{display:none!important}
+.reminder-dialog{width:min(570px,100%);max-height:min(88vh,760px);overflow:auto;padding:22px;border:1px solid #dce3ec;border-radius:16px;background:#fff;box-shadow:0 22px 70px rgba(0,0,0,.28)}
+.reminder-dialog-header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:15px}
+.reminder-eyebrow{color:#3478e5;font-size:10px;font-weight:850;letter-spacing:.1em}
+.reminder-dialog-header h2{margin:4px 0 1px;color:#202b3d;font-size:21px}
+.reminder-dialog-header p{margin:0;color:#7b8796;font-size:12px}
+.reminder-close{width:34px;height:34px;flex:0 0 auto;border:1px solid #dce3ec;border-radius:50%;background:#f8fafc;color:#536174;font-size:23px;line-height:1;cursor:pointer}
+.payment-reminder-list{display:grid;gap:10px}
+.payment-reminder-item{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 14px;border:1px solid #e0e6ee;border-left:4px solid #3478e5;border-radius:10px;background:#f8faff}
+.payment-reminder-copy{min-width:0}
+.payment-reminder-date{color:#64748b;font-size:9px;font-weight:850;letter-spacing:.08em}
+.payment-reminder-copy h3{margin:3px 0 4px;color:#283548;font-size:13px}
+.payment-reminder-copy p{margin:0;color:#667386;font-size:11px;line-height:1.5}
+.payment-reminder-amount{flex:0 0 auto;color:#1e3a5f;font-size:15px;white-space:nowrap}
+.reminder-note{margin:13px 0 0;color:#7b8796;font-size:10px;line-height:1.5}
+.reminder-dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:16px}
+.reminder-dismiss-hint{margin:8px 0 0;color:#8b95a3;font-size:10px;text-align:right}
+@media(max-width:520px){.reminder-dialog{padding:17px}.payment-reminder-item{align-items:flex-start;flex-direction:column;gap:7px}.payment-reminder-amount{font-size:14px}.reminder-dialog-actions{flex-direction:column}.reminder-dialog-actions .btn{width:100%}}

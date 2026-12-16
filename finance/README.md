@@ -1,38 +1,78 @@
-# My Finance PWA — GitHub Pages front end
+# My Finance PWA — Android-friendly Google Sheets tracker
 
-This is a mobile-installable PWA front end for the existing Personal Finance Tracker Google spreadsheet. It adds the interface under `/finance/` without replacing the existing site at `/`.
+This is a separate installable Progressive Web App at `/finance/`. It does **not** replace the original tracker at the root of the GitHub Pages site.
 
-## Google setup required before first use
+## Before opening the PWA: authorize Google Sheets
 
-1. In Google Cloud Console, select or create a project.
-2. Enable **Google Sheets API**.
-3. Configure Google Auth Platform / OAuth consent screen. For personal testing, add the Google account that owns the spreadsheet as a test user if the consent screen is in Testing.
-4. Create an OAuth 2.0 Client ID with application type **Web application**.
-5. Add this exact Authorized JavaScript origin: `https://rohitmalick.github.io` (origins do not include `/finance/` paths).
-6. Copy the OAuth Client ID. Do not create or share a client secret for this browser app.
-7. In the PWA Settings, enter the OAuth Client ID and the URL or ID of the existing `My Personal Finance Tracker` spreadsheet, then tap Connect Google and authorize the spreadsheet scope.
+The PWA reads and writes the existing spreadsheet directly through the Google Sheets API. It therefore needs a browser OAuth Client ID. The Client ID is public; **do not enter or publish a client secret**.
 
-The app calls Google Sheets API directly from the browser using Google Identity Services. It stores only the public OAuth client ID and spreadsheet ID in local browser storage. Access tokens are kept in session storage and expire; use **Connect Google** again when Google asks you to reconnect. The OAuth client ID is not a secret. Never place a client secret, password, or service-account key in this repository.
+### Recommended setup for one-person use
 
-## Sheets expected
+Google now offers a **Personal mode** for apps intended only for the Google Account that creates them. It avoids the External-app test-user and app-verification process. This mode is restricted to the creator's account. See Google's current guidance: https://support.google.com/cloud/answer/15544987
 
+1. Open Google Cloud Console: https://console.cloud.google.com/
+2. Create or select a Google Cloud project for My Finance.
+3. Open **APIs & Services → Library**, search for **Google Sheets API**, and click **Enable**.
+4. Open **Google Auth Platform**. If the new project offers **Personal mode / Quick setup for personal use**, choose that because this tracker is only for your own account. Finish the personal setup.
+5. Open **Google Auth Platform → Clients** and create an OAuth 2.0 Client ID:
+   - Application type: **Web application**
+   - Name: **My Finance PWA**
+   - Authorized JavaScript origins: `https://rohitmalick.github.io`
+   - Do not add `/finance/` to the origin. Origins contain only scheme + hostname.
+6. Copy the OAuth Client ID. It ends with `.apps.googleusercontent.com`. Keep the Client ID for the PWA settings. No client secret is used by this browser app.
+7. If Personal mode is not offered, use **External → Testing**, then add the exact Google Account that owns the spreadsheet under **Test users**. Do not publish the app to production for personal use. Google documents this flow here: https://developers.google.com/workspace/guides/configure-oauth-consent
+
+Google's web OAuth setup instructions: https://developers.google.com/workspace/sheets/api/quickstart/js
+
+## Connect the app
+
+1. Open `https://rohitmalick.github.io/finance/`.
+2. Under **Connect your Google Spreadsheet**, enter the OAuth Client ID you created.
+3. Paste the URL (or ID) of your existing **My Personal Finance Tracker** spreadsheet.
+4. Tap **Save settings**.
+5. Tap **Connect Google** and choose the Google account that owns the spreadsheet.
+6. Review the permission request and allow spreadsheet access.
+7. When connected, the sync status changes to **Synced with Google Sheets**.
+
+The Client ID and spreadsheet ID are stored in this browser's local storage. The short-lived access token is stored only in session storage and expires; tap **Connect Google** again when asked to reconnect. The app never asks for your Google password and does not require a client secret.
+
+## Spreadsheet tabs and columns
+
+Expected tabs:
 - Dashboard
 - Income
 - Expenses
 - Savings
 - Fast Add
 
-The Income, Expenses and Savings tabs use the headers created by the existing Apps Script initializer:
+Income, Expenses and Savings use:
 `id, source, category, date, day, month, amount, currentValue, notes, updatedAt, deleted, origin`
 
 Fast Add uses:
 `id, name, category, amount, enabled, updatedAt`
 
-The PWA refreshes data every 30 seconds while visible. It can add, edit, and soft-delete rows; direct spreadsheet edits are read on the next refresh. Keep the existing Apps Script edit trigger enabled so manually added rows get an ID and update timestamp.
+The Savings area combines bank savings and investments (SIP, mutual funds, stocks, FD/RD, gold, crypto, goals). There is no separate Investments tab.
 
-## Publish
+## Synchronization
 
-Commit the `finance/` folder contents to the `main` branch of `Rohitmalick/Rohitmalick.github.io`. GitHub Pages will serve it at:
-`https://rohitmalick.github.io/finance/`
+- App changes are written to the correct tab immediately.
+- The app reads the spreadsheet every 30 seconds while it is visible, so edits in Google Sheets appear in the app on the next refresh.
+- Keep the existing Apps Script `handleTrackerSheetEdit` trigger enabled. It adds IDs and update timestamps when users edit ledger rows directly in Sheets.
+- App deletes are soft deletes (`deleted = TRUE`) so records remain auditable.
+- IDs help avoid duplicate rows. If the same transaction was changed in Sheets after it was loaded in the app, the PWA warns before overwriting the newer spreadsheet edit.
 
-Open the URL in Chrome on Android, connect Google, then use Chrome's install option. The manifest and service worker make this a PWA, unlike the Apps Script `/exec` endpoint itself.
+## Android installation
+
+1. Open `https://rohitmalick.github.io/finance/` in Chrome on Android.
+2. Connect Google and verify the dashboard loads and shows **Synced with Google Sheets**.
+3. Use Chrome's **Install app** option when available. If Chrome only offers **Add to Home screen**, choose that.
+4. Open the new My Finance icon.
+
+The PWA shell is cached for offline loading; live transaction viewing and edits still require an internet connection and a valid Google access token.
+
+## Privacy and security
+
+- Your financial data remains in the Google spreadsheet in your Google account.
+- The browser app stores a public OAuth Client ID and spreadsheet ID locally; access tokens are short-lived.
+- Do not share your spreadsheet URL or OAuth access tokens publicly.
+- The app is a personal tracker, not a financial institution or investment service.

@@ -97,7 +97,33 @@ async function reconcileCardBills(){
   data.cardBills.sort((a,b)=>(b.statementDate||'').localeCompare(a.statementDate||''));
 }
 
-async function loadData(silent=true){if(busy)return;if(!cfg.clientId||!cfg.spreadsheetId){status('Setup required',false);return}if(!token&&!restoreToken()){status('Tap Connect Google',false);return}busy=true;try{await ensureCreditCardSheets();const r=await Promise.all([readSheet('Income'),readSheet('Expenses','A1:O'),readSheet('Savings'),readSheet('Fast Add','A1:F'),readSheet("'Credit Cards'",'A1:O'),readSheet("'Card Bills'",'A1:N')]);data.income=parseLedger(r[0]);data.expense=parseLedger(r[1]);data.savings=parseLedger(r[2]);data.presets=r[3].slice(1).map(x=>({id:String(x[0]||''),name:String(x[1]||''),category:String(x[2]||'Other'),amount:Number(x[3])||0,enabled:x[4]!==false&&String(x[4]).toUpperCase()!=='FALSE'})).filter(x=>x.id&&x.enabled&&x.name&&x.amount>0);data.creditCards=parseCreditCards(r[4]);data.cardBills=parseCardBills(r[5]);let linkedNew=false;for(const c of data.creditCards.filter(x=>x.paymentType==='One-time')){if(!data.expense.some(x=>x.creditCardId===c.id)){await postCardPurchaseExpense(c);linkedNew=true}}if(linkedNew)data.expense=parseLedger(await readSheet('Expenses','A1:O'));await reconcileCardBills();$('sheetLink').href='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit';$('sheetLink').hidden=false;status('● Synced with Google Sheets');renderAll();if(!silent)toast('Google Sheets connected.')}catch(e){status('Sync error · refresh or reconnect',false);if(!silent)toast(e.message);console.error(e)}finally{busy=false}}
+function parsePresets(rows){
+  const header=(rows[0]||[]).map(normalizeHeader);
+  const looksLikeHeader=header.some(x=>['name','preset','expense','title','item'].includes(x))&&header.some(x=>x.includes('amount'));
+  const col=(aliases,fallback)=>{if(!looksLikeHeader)return fallback;for(const alias of aliases){const i=header.findIndex(h=>h===alias||h.includes(alias));if(i>=0)return i}return fallback};
+  const idCol=col(['id','uid'],0),nameCol=col(['name','preset','expense','title','item','description'],1),categoryCol=col(['category'],2),amountCol=col(['amount','value'],3),enabledCol=col(['enabled','active','status'],4),start=1;
+  return rows.slice(start).map((row,index)=>{
+    const name=String(row[nameCol]??'').trim(),amount=Number(String(row[amountCol]??'').replace(/[₹,\\s]/g,''))||0;
+    const enabledValue=row[enabledCol],enabled=enabledValue!==false&&!['FALSE','NO','0','INACTIVE','DISABLED'].includes(String(enabledValue??'TRUE').trim().toUpperCase());
+    const id=String(row[idCol]??'').trim()||('legacy-fast-add-'+(index+1)+'-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-'));
+    return {id,name,category:String(row[categoryCol]||'Other expenses'),amount,enabled};
+  }).filter(x=>x.id&&x.enabled&&x.name&&x.amount>0);
+}
+async function loadData(silent=true){if(busy)return;if(!cfg.clientId||!cfg.spreadsheetId){status('Setup required',false);return}if(!token&&!restoreToken()){status('Tap Connect Google',false);return}busy=true;try{await ensureCreditCardSheets();const r=await Promise.all([readSheet('Income'),readSheet('Expenses','A1:O'),readSheet('Savings'),readSheet('Fast Add','A1:F'),readSheet("'Credit Cards'",'A1:O'),readSheet("'Card Bills'",'A1:N')]);data.income=parseLedger(r[0]);data.expense=parseLedger(r[1]);data.savings=parseLedger(r[2]);data.presets=parsePresets(r[3]);
+    const hasFastAddRows=r[3].slice(1).some(row=>row.some(value=>value!==''&&value!==null&&value!==undefined));
+    if(!hasFastAddRows){
+      const starterPresets=[
+        {name:'Auto',category:'Transport',amount:40},
+        {name:'Cig',category:'Other',amount:70},
+        {name:'Act Fibre',category:'Utilities and bills',amount:324},
+        {name:'House Rent',category:'Rent and household',amount:8000},
+        {name:'Rentomojo',category:'Rent and household',amount:707},
+        {name:'Wishnet',category:'Utilities and bills',amount:589}
+      ];
+      for(const preset of starterPresets)await savePreset({...preset,enabled:true});
+      data.presets=parsePresets(await readSheet('Fast Add','A1:F'));
+      if(data.presets.length)toast('Your six earlier Fast Add toggles have been restored to Google Sheets.');
+    }data.creditCards=parseCreditCards(r[4]);data.cardBills=parseCardBills(r[5]);let linkedNew=false;for(const c of data.creditCards.filter(x=>x.paymentType==='One-time')){if(!data.expense.some(x=>x.creditCardId===c.id)){await postCardPurchaseExpense(c);linkedNew=true}}if(linkedNew)data.expense=parseLedger(await readSheet('Expenses','A1:O'));await reconcileCardBills();$('sheetLink').href='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit';$('sheetLink').hidden=false;status('● Synced with Google Sheets');renderAll();if(!silent)toast('Google Sheets connected.')}catch(e){status('Sync error · refresh or reconnect',false);if(!silent)toast(e.message);console.error(e)}finally{busy=false}}
 function dateParts(s){const d=new Date(s+'T12:00:00');if(isNaN(d))throw Error('Enter a valid date.');return {day:d.toLocaleDateString('en-IN',{weekday:'short'}),month:d.toLocaleDateString('en-IN',{month:'long',year:'numeric'}).replace(' ','-')}}
 function ms(v){if(typeof v==='number')return Date.UTC(1899,11,30)+v*86400000;return Date.parse(v||'')||0}
 async function saveRecord(rec){if(!tabs[rec.type])throw Error('Invalid transaction type.');if(!rec.source?.trim()||!rec.date||!(Number(rec.amount)>0))throw Error('Enter a description, date and positive amount.');const id=rec.id||crypto.randomUUID(),p=dateParts(rec.date),baseRow=[id,rec.source.trim(),rec.category||'Other',rec.date,p.day,p.month,Number(rec.amount),rec.type==='savings'?(rec.currentValue===''||rec.currentValue==null?Number(rec.amount):Number(rec.currentValue)):'',rec.notes||'',new Date().toISOString(),rec.deleted===true,rec.origin||'PWA'],row=rec.type==='expense'?[...baseRow,rec.paymentMethod||'Cash / UPI / Bank',rec.creditCardId||'',rec.installmentNo??'']:baseRow,tab=tabs[rec.type],width=rec.type==='expense'?'A:O':'A:L',rows=await readSheet(tab,rec.type==='expense'?'A1:O':'A1:L'),i=rows.findIndex((x,n)=>n>0&&String(x[0])===String(id));if(i>0){const base=Date.parse(rec.baseUpdatedAt||'')||0;if(base&&ms(rows[i][9])>base+1000)throw Error('This transaction changed in Google Sheets. Refresh and review it first.');await api('/values/'+encodeURIComponent(tab+'!A'+(i+1)+':'+(rec.type==='expense'?'O':'L')+(i+1))+'?valueInputOption=USER_ENTERED','PUT',{values:[row]})}else await api('/values/'+encodeURIComponent(tab+'!'+width)+':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS','POST',{values:[row]})}

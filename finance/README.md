@@ -91,3 +91,12 @@ The PWA shell is cached for offline loading; live transaction viewing and edits 
 - The browser app stores a public OAuth Client ID and spreadsheet ID locally; access tokens are short-lived.
 - Do not share your spreadsheet URL or OAuth access tokens publicly.
 - The app is a personal tracker, not a financial institution or investment service.
+
+## Bank statement import formats
+
+The Import Bank Statement control accepts:
+- CSV (`.csv`)
+- Excel (`.xlsx`, `.xls`)
+- Text-based/searchable PDF (`.pdf`)
+
+The selected file is read locally in the browser. Excel files are parsed with SheetJS Community Edition and PDFs with Mozilla PDF.js. Image-only/scanned PDFs without selectable text are not OCR-processed; export those statements as CSV/Excel or convert them to searchable PDFs before importing. The import preview asks for confirmation before appending rows to Income / Expenses. Statements should contain recognizable date and description/narration plus debit/credit or amount columns.

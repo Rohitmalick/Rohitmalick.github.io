@@ -12,6 +12,6 @@ self.addEventListener('fetch',event=>{
         caches.open(CACHE).then(cache=>cache.put(request,copy)).catch(()=>{});
       }
       return response;
-    }).catch(()=>caches.match(request).then(cached=>cached||caches.match('./index.html')))
+    }).catch(()=>{const offlineUrl=new URL(request.url);offlineUrl.search='';return caches.match(offlineUrl).then(cached=>cached||caches.match(new URL('./index.html',self.registration.scope).href))})
   );
 });

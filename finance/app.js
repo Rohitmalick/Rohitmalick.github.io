@@ -357,9 +357,9 @@ async function pdfStatementRows(file){
       return /date/.test(text)&&/(narration|description|particular|details)/.test(text)&&/(debit|withdrawal|credit|deposit|amount)/.test(text);
     });
     if(!headerLine)continue;
-    const anchors=headerLine.items.map(item=>({x:item.x,role:roleOf(item.str)})).filter(a=>a.role&&a.role!=='ignore').sort((a,b)=>a.x-b.x);
+    const anchors=headerLine.items.map(item=>({x:item.x,role:roleOf(item.str)})).filter(a=>a.role).sort((a,b)=>a.x-b.x);
     const unique=anchors.filter((a,i,arr)=>i===0||a.role!==arr[i-1].role);
-    const relevant=unique.filter(a=>['date','description','debit','credit','amount','type'].includes(a.role));
+    const relevant=unique.filter(a=>['date','description','debit','credit','amount','type','ignore'].includes(a.role));
     if(!relevant.some(a=>a.role==='date')||!relevant.some(a=>a.role==='description'))continue;
     for(const line of lines){
       if(line.y>=headerLine.y-2)continue;

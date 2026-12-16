@@ -88,7 +88,9 @@ async function reconcileCardBills(){
       bill={...group,statementAmount:group.trackedExpenses,amountPaid:0,paymentDate:'',status:'Unpaid',notes:''};
       await saveCardBill(bill);data.cardBills.push(bill);byId.set(bill.id,bill);
     }else if(Math.abs((Number(bill.trackedExpenses)||0)-group.trackedExpenses)>.005){
+      const amountWasAutoCalculated=Math.abs((Number(bill.statementAmount)||0)-(Number(bill.trackedExpenses)||0))<.005&&!(Number(bill.amountPaid)||0);
       bill.trackedExpenses=group.trackedExpenses;
+      if(amountWasAutoCalculated)bill.statementAmount=group.trackedExpenses;
       await saveCardBill(bill);
     }
   }

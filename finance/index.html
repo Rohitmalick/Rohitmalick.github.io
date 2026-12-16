@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="../icon.png" type="image/png">
   <link rel="apple-touch-icon" href="../icon.png">
-  <link rel="stylesheet" href="./styles.css?v=fast-add-20261216-1">
+  <link rel="stylesheet" href="./styles.css?v=payment-reminders-20261216-1">
   <title>My Finance — Personal Budget Tracker</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="./app.js?v=fast-add-20261216-1" defer></script>
+  <script src="./app.js?v=payment-reminders-20261216-1" defer></script>
 </head>
 <body>
   <main class="main-wrapper">
@@ -329,6 +329,27 @@
 
     <footer class="footnote">Your records are stored in your Google Spreadsheet. The app refreshes from Sheets regularly; direct spreadsheet edits appear in the app on the next sync.</footer>
   </main>
+
+  <div id="paymentReminderModal" class="reminder-backdrop" hidden>
+    <section class="reminder-dialog" role="dialog" aria-modal="true" aria-labelledby="paymentReminderTitle" aria-describedby="paymentReminderNote">
+      <div class="reminder-dialog-header">
+        <div>
+          <span class="reminder-eyebrow">MONTHLY MONEY CHECK-IN</span>
+          <h2 id="paymentReminderTitle">Payment reminders</h2>
+          <p id="paymentReminderMonth"></p>
+        </div>
+        <button id="reminderCloseBtn" class="reminder-close" type="button" aria-label="Close reminder">×</button>
+      </div>
+      <div id="paymentReminderItems" class="payment-reminder-list"></div>
+      <p id="paymentReminderNote" class="reminder-note">These are reminders based on the dates and amounts you shared. Electricity is estimated. The app does not verify bank deductions or mark payments as paid.</p>
+      <div class="reminder-dialog-actions">
+        <button id="reminderDismissBtn" class="btn btn-primary" type="button">I've reviewed these</button>
+        <button id="reminderCloseBtn" class="btn" type="button" hidden>Close</button>
+      </div>
+      <p class="reminder-dismiss-hint">“I've reviewed these” hides these reminders until next month. Closing the popup only hides it for now.</p>
+    </section>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

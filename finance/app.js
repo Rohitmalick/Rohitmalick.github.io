@@ -1,7 +1,7 @@
 'use strict';
 const CFG='myFinanceCfg',TOK='myFinanceTok',SCOPE='https://www.googleapis.com/auth/spreadsheets',API='https://sheets.googleapis.com/v4/spreadsheets/';
 const tabs={income:'Income',expense:'Expenses',savings:'Savings'};
-const data={income:[],expense:[],savings:[],creditCards:[],presets:[],month:new Date().toISOString().slice(0,7),editing:{}};
+const data={income:[],expense:[],savings:[],creditCards:[],cardBills:[],presets:[],month:new Date().toISOString().slice(0,7),editing:{}};
 let cfg=readCfg(),token='',expires=0,busy=false,poll=0;
 const $=id=>document.getElementById(id),today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},money=n=>'₹'+(Number(n)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function readCfg(){try{return JSON.parse(localStorage.getItem(CFG)||'{}')}catch(e){return {}}}
@@ -14,33 +14,93 @@ function connectGoogle(){if(!saveSettings())return;if(!window.google?.accounts?.
 async function api(path,method='GET',body){if(!token&&!restoreToken())throw Error('Tap Connect Google to authorize access.');if(expires<Date.now()+60000)throw Error('Google session expired. Tap Connect Google again.');const r=await fetch(API+cfg.spreadsheetId+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});const text=await r.text();let j={};try{j=text?JSON.parse(text):{}}catch(e){}if(!r.ok){if(r.status===401||r.status===403){token='';sessionStorage.removeItem(TOK);status('Google authorization needed',false)}throw Error(j.error?.message||'Google Sheets request failed ('+r.status+').')}return j}
 const rangePath=(tab,range)=>'/values/'+encodeURIComponent(tab+'!'+range)+'?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER';
 async function readSheet(tab,range='A1:L'){return (await api(rangePath(tab,range))).values||[]}
-const creditCardHeaders=['ID','Card','Payment Type','Description','Category','Purchase Date','Purchase Amount','EMI Tenure Months','Monthly EMI','First EMI Date','Installments Paid','Notes','Updated At','Deleted','Origin'];
+const creditCardHeaders=['ID','Card','Payment Type','Description','Category','Purchase Date','Purchase Amount','EMI Tenure Months','Monthly EMI','First EMI Date','Installments Posted','Notes','Updated At','Deleted','Origin'];
+const cardBillHeaders=['Bill ID','Card','Statement Date','Cycle Start','Cycle End','Payment Window Start','Payment Window End','Tracked Expenses','Statement Amount','Amount Paid','Payment Date','Status','Notes','Updated At'];
 const expenseLinkHeaders=['Payment Method','Credit Card ID','Installment No.'];
 async function writeSheetRange(tab,range,values){return api('/values/'+encodeURIComponent(tab+'!'+range)+'?valueInputOption=RAW','PUT',{values})}
 async function ensureCreditCardSheets(){
   const meta=await api('?fields=sheets.properties');
   const titles=(meta.sheets||[]).map(s=>s.properties?.title);
-  if(!titles.includes('Credit Cards'))await api(':batchUpdate','POST',{requests:[{addSheet:{properties:{title:'Credit Cards'}}}]});
+  const requests=[];
+  if(!titles.includes('Credit Cards'))requests.push({addSheet:{properties:{title:'Credit Cards'}}});
+  if(!titles.includes('Card Bills'))requests.push({addSheet:{properties:{title:'Card Bills'}}});
+  if(requests.length)await api(':batchUpdate','POST',{requests});
+
   const cardHeaderRows=await readSheet("'Credit Cards'",'A1:O1');
-  const cardHeader=cardHeaderRows[0]||[];
+  let cardHeader=cardHeaderRows[0]||[];
   if(!cardHeader[0])await writeSheetRange("'Credit Cards'",'A1:O1',[creditCardHeaders]);
-  else if(creditCardHeaders.some((name,i)=>String(cardHeader[i]||'')!==name))throw Error('The Credit Cards sheet exists but its column headings do not match the app template. Please do not edit that sheet manually; contact me to fix the layout safely.');
+  else{
+    if(String(cardHeader[10]||'')==='Installments Paid'){
+      await writeSheetRange("'Credit Cards'",'K1:K1',[['Installments Posted']]);
+      cardHeader[10]='Installments Posted';
+    }
+    if(creditCardHeaders.some((name,i)=>String(cardHeader[i]||'')!==name))throw Error('The Credit Cards sheet headings do not match the app template. I stopped to protect your existing data.');
+  }
+
+  const billHeaderRows=await readSheet("'Card Bills'",'A1:N1');
+  const billHeader=billHeaderRows[0]||[];
+  if(!billHeader[0])await writeSheetRange("'Card Bills'",'A1:N1',[cardBillHeaders]);
+  else if(cardBillHeaders.some((name,i)=>String(billHeader[i]||'')!==name))throw Error('The Card Bills sheet already has different headings. I stopped to protect your existing data.');
+
   const expHeaderRows=await readSheet('Expenses','A1:O1');
   const expHeader=expHeaderRows[0]||[];
   const existing=expHeader.slice(12,15);
   if(existing.some((v,i)=>v&&String(v)!==expenseLinkHeaders[i]))throw Error('Expenses columns M to O already contain other headings. I stopped to protect your existing data.');
   if(expenseLinkHeaders.some((name,i)=>String(existing[i]||'')!==name))await writeSheetRange('Expenses','M1:O1',[expenseLinkHeaders]);
 }
-
 function dateCell(v,time=false){if(v===''||v==null)return '';const d=typeof v==='number'?new Date(Date.UTC(1899,11,30)+v*86400000):new Date(v);if(isNaN(d))return String(v);return time?d.toISOString():d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
 function parseLedger(rows){return rows.slice(1).map(r=>({id:String(r[0]||''),source:String(r[1]||''),category:String(r[2]||'Other'),date:dateCell(r[3]),day:String(r[4]||''),month:String(r[5]||''),amount:Number(r[6])||0,currentValue:r[7]===''||r[7]==null?'':Number(r[7])||0,notes:String(r[8]||''),updatedAt:dateCell(r[9],true),deleted:r[10]===true||String(r[10]).toUpperCase()==='TRUE',origin:String(r[11]||''),paymentMethod:String(r[12]||''),creditCardId:String(r[13]||''),installmentNo:String(r[14]||'')})).filter(x=>x.id&&!x.deleted)}
-function parseCreditCards(rows){return rows.slice(1).map(r=>({id:String(r[0]||''),card:String(r[1]||''),paymentType:String(r[2]||''),source:String(r[3]||''),category:String(r[4]||'Other expenses'),purchaseDate:dateCell(r[5]),purchaseAmount:Number(r[6])||0,emiTenure:Number(r[7])||0,monthlyEmi:Number(r[8])||0,emiStartDate:dateCell(r[9]),paidInstallments:Number(r[10])||0,notes:String(r[11]||''),updatedAt:dateCell(r[12],true),deleted:r[13]===true||String(r[13]).toUpperCase()==='TRUE',origin:String(r[14]||'')})).filter(x=>x.id&&!x.deleted)}
-async function loadData(silent=true){if(busy)return;if(!cfg.clientId||!cfg.spreadsheetId){status('Setup required',false);return}if(!token&&!restoreToken()){status('Tap Connect Google',false);return}busy=true;try{await ensureCreditCardSheets();const r=await Promise.all([readSheet('Income'),readSheet('Expenses','A1:O'),readSheet('Savings'),readSheet('Fast Add','A1:F'),readSheet("'Credit Cards'",'A1:O')]);data.income=parseLedger(r[0]);data.expense=parseLedger(r[1]);data.savings=parseLedger(r[2]);data.presets=r[3].slice(1).map(x=>({id:String(x[0]||''),name:String(x[1]||''),category:String(x[2]||'Other'),amount:Number(x[3])||0,enabled:x[4]!==false&&String(x[4]).toUpperCase()!=='FALSE'})).filter(x=>x.id&&x.enabled&&x.name&&x.amount>0);data.creditCards=parseCreditCards(r[4]);let linkedNew=false;for(const c of data.creditCards.filter(x=>x.paymentType==='One-time')){if(!data.expense.some(x=>x.creditCardId===c.id)){await postCardPurchaseExpense(c);linkedNew=true}}if(linkedNew)data.expense=parseLedger(await readSheet('Expenses','A1:O'));$('sheetLink').href='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit';$('sheetLink').hidden=false;status('● Synced with Google Sheets');renderAll();if(!silent)toast('Google Sheets connected.')}catch(e){status('Sync error · refresh or reconnect',false);if(!silent)toast(e.message);console.error(e)}finally{busy=false}}
+function parseCreditCards(rows){return rows.slice(1).map(r=>({id:String(r[0]||''),card:String(r[1]||''),paymentType:String(r[2]||''),source:String(r[3]||''),category:String(r[4]||'Other expenses'),purchaseDate:dateCell(r[5]),purchaseAmount:Number(r[6])||0,emiTenure:Number(r[7])||0,monthlyEmi:Number(r[8])||0,emiStartDate:dateCell(r[9]),installmentsPosted:Number(r[10])||0,notes:String(r[11]||''),updatedAt:dateCell(r[12],true),deleted:r[13]===true||String(r[13]).toUpperCase()==='TRUE',origin:String(r[14]||'')})).filter(x=>x.id&&!x.deleted)}
+function parseCardBills(rows){return rows.slice(1).map(r=>({id:String(r[0]||''),card:String(r[1]||''),statementDate:dateCell(r[2]),cycleStart:dateCell(r[3]),cycleEnd:dateCell(r[4]),paymentStart:dateCell(r[5]),paymentEnd:dateCell(r[6]),trackedExpenses:Number(r[7])||0,statementAmount:Number(r[8])||0,amountPaid:Number(r[9])||0,paymentDate:dateCell(r[10]),status:String(r[11]||''),notes:String(r[12]||''),updatedAt:dateCell(r[13],true)})).filter(x=>x.id)}
+function shiftMonthText(year,month,delta){const d=new Date(year,month-1+delta,1);return {year:d.getFullYear(),month:d.getMonth()+1,text:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}}
+function statementCycleFor(dateText,card){
+  const m=String(dateText||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return null;
+  const y=Number(m[1]),mo=Number(m[2]),day=Number(m[3]),statementMonth=shiftMonthText(y,mo,day>=17?1:0),previous=shiftMonthText(statementMonth.year,statementMonth.month,-1),next=shiftMonthText(statementMonth.year,statementMonth.month,1);
+  const statementDate=statementMonth.text+'-16',cycleStart=previous.text+'-17',cycleEnd=statementDate,paymentStart=next.text+'-01',paymentEnd=next.text+'-04';
+  return {id:'bill-'+card+'-'+statementMonth.text,card,statementDate,cycleStart,cycleEnd,paymentStart,paymentEnd};
+}
+function cardBillStatus(bill){
+  const paid=Number(bill.amountPaid)||0,amount=Number(bill.statementAmount)||0;
+  if(amount>0&&paid>=amount-.005&&paid>0)return bill.paymentDate&&bill.paymentDate<=bill.paymentEnd?'Paid':'Paid late';
+  if(paid>0)return 'Partially paid';
+  const now=today();if(now>bill.paymentEnd)return 'Overdue';if(now>=bill.paymentStart&&now<=bill.paymentEnd)return 'Due 1–4';return 'Upcoming';
+}
+function formatShortDate(value){if(!value)return '—';const d=new Date(value+'T12:00:00');return isNaN(d)?value:d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}
+async function saveCardBill(bill){
+  bill.status=cardBillStatus(bill);
+  const row=[bill.id,bill.card,bill.statementDate,bill.cycleStart,bill.cycleEnd,bill.paymentStart,bill.paymentEnd,Number(bill.trackedExpenses)||0,Number(bill.statementAmount)||0,Number(bill.amountPaid)||0,bill.paymentDate||'',bill.status,bill.notes||'',new Date().toISOString()];
+  const rows=await readSheet("'Card Bills'",'A1:N'),index=rows.findIndex((x,n)=>n>0&&String(x[0])===String(bill.id));
+  if(index>0)await api('/values/'+encodeURIComponent("'Card Bills'!A"+(index+1)+":N"+(index+1))+'?valueInputOption=USER_ENTERED','PUT',{values:[row]});
+  else await api('/values/'+encodeURIComponent("'Card Bills'!A:N")+':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS','POST',{values:[row]});
+}
+async function reconcileCardBills(){
+  const groups=new Map();
+  for(const expense of data.expense){
+    const match=String(expense.paymentMethod||'').match(/^(AXIS|ICICI|HDFC) Credit Card$/);if(!match)continue;
+    const cycle=statementCycleFor(expense.date,match[1]);if(!cycle||cycle.statementDate>today())continue;
+    if(!groups.has(cycle.id))groups.set(cycle.id,{...cycle,trackedExpenses:0});
+    groups.get(cycle.id).trackedExpenses+=Number(expense.amount)||0;
+  }
+  const byId=new Map(data.cardBills.map(b=>[b.id,b]));
+  for(const group of groups.values()){
+    let bill=byId.get(group.id);
+    if(!bill){
+      bill={...group,statementAmount:group.trackedExpenses,amountPaid:0,paymentDate:'',status:'Unpaid',notes:''};
+      await saveCardBill(bill);data.cardBills.push(bill);byId.set(bill.id,bill);
+    }else if(Math.abs((Number(bill.trackedExpenses)||0)-group.trackedExpenses)>.005){
+      bill.trackedExpenses=group.trackedExpenses;
+      await saveCardBill(bill);
+    }
+  }
+  data.cardBills.sort((a,b)=>(b.statementDate||'').localeCompare(a.statementDate||''));
+}
+
+async function loadData(silent=true){if(busy)return;if(!cfg.clientId||!cfg.spreadsheetId){status('Setup required',false);return}if(!token&&!restoreToken()){status('Tap Connect Google',false);return}busy=true;try{await ensureCreditCardSheets();const r=await Promise.all([readSheet('Income'),readSheet('Expenses','A1:O'),readSheet('Savings'),readSheet('Fast Add','A1:F'),readSheet("'Credit Cards'",'A1:O'),readSheet("'Card Bills'",'A1:N')]);data.income=parseLedger(r[0]);data.expense=parseLedger(r[1]);data.savings=parseLedger(r[2]);data.presets=r[3].slice(1).map(x=>({id:String(x[0]||''),name:String(x[1]||''),category:String(x[2]||'Other'),amount:Number(x[3])||0,enabled:x[4]!==false&&String(x[4]).toUpperCase()!=='FALSE'})).filter(x=>x.id&&x.enabled&&x.name&&x.amount>0);data.creditCards=parseCreditCards(r[4]);data.cardBills=parseCardBills(r[5]);let linkedNew=false;for(const c of data.creditCards.filter(x=>x.paymentType==='One-time')){if(!data.expense.some(x=>x.creditCardId===c.id)){await postCardPurchaseExpense(c);linkedNew=true}}if(linkedNew)data.expense=parseLedger(await readSheet('Expenses','A1:O'));await reconcileCardBills();$('sheetLink').href='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit';$('sheetLink').hidden=false;status('● Synced with Google Sheets');renderAll();if(!silent)toast('Google Sheets connected.')}catch(e){status('Sync error · refresh or reconnect',false);if(!silent)toast(e.message);console.error(e)}finally{busy=false}}
 function dateParts(s){const d=new Date(s+'T12:00:00');if(isNaN(d))throw Error('Enter a valid date.');return {day:d.toLocaleDateString('en-IN',{weekday:'short'}),month:d.toLocaleDateString('en-IN',{month:'long',year:'numeric'}).replace(' ','-')}}
 function ms(v){if(typeof v==='number')return Date.UTC(1899,11,30)+v*86400000;return Date.parse(v||'')||0}
 async function saveRecord(rec){if(!tabs[rec.type])throw Error('Invalid transaction type.');if(!rec.source?.trim()||!rec.date||!(Number(rec.amount)>0))throw Error('Enter a description, date and positive amount.');const id=rec.id||crypto.randomUUID(),p=dateParts(rec.date),baseRow=[id,rec.source.trim(),rec.category||'Other',rec.date,p.day,p.month,Number(rec.amount),rec.type==='savings'?(rec.currentValue===''||rec.currentValue==null?Number(rec.amount):Number(rec.currentValue)):'',rec.notes||'',new Date().toISOString(),rec.deleted===true,rec.origin||'PWA'],row=rec.type==='expense'?[...baseRow,rec.paymentMethod||'Cash / UPI / Bank',rec.creditCardId||'',rec.installmentNo??'']:baseRow,tab=tabs[rec.type],width=rec.type==='expense'?'A:O':'A:L',rows=await readSheet(tab,rec.type==='expense'?'A1:O':'A1:L'),i=rows.findIndex((x,n)=>n>0&&String(x[0])===String(id));if(i>0){const base=Date.parse(rec.baseUpdatedAt||'')||0;if(base&&ms(rows[i][9])>base+1000)throw Error('This transaction changed in Google Sheets. Refresh and review it first.');await api('/values/'+encodeURIComponent(tab+'!A'+(i+1)+':'+(rec.type==='expense'?'O':'L')+(i+1))+'?valueInputOption=USER_ENTERED','PUT',{values:[row]})}else await api('/values/'+encodeURIComponent(tab+'!'+width)+':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS','POST',{values:[row]})}
 async function saveCreditCardRow(card){
-  const row=[card.id,card.card,card.paymentType,card.source,card.category,card.purchaseDate,Number(card.purchaseAmount),Number(card.emiTenure)||0,Number(card.monthlyEmi)||0,card.emiStartDate||'',Number(card.paidInstallments)||0,card.notes||'',new Date().toISOString(),false,'PWA Credit Card'];
+  const row=[card.id,card.card,card.paymentType,card.source,card.category,card.purchaseDate,Number(card.purchaseAmount),Number(card.emiTenure)||0,Number(card.monthlyEmi)||0,card.emiStartDate||'',Number(card.installmentsPosted)||0,card.notes||'',new Date().toISOString(),false,'PWA Credit Card'];
   const rows=await readSheet("'Credit Cards'",'A1:O');
   const index=rows.findIndex((x,n)=>n>0&&String(x[0])===String(card.id));
   if(index>0)await api('/values/'+encodeURIComponent("'Credit Cards'!A"+(index+1)+":O"+(index+1))+'?valueInputOption=USER_ENTERED','PUT',{values:[row]});
@@ -49,17 +109,19 @@ async function saveCreditCardRow(card){
 async function postCardPurchaseExpense(card){
   return saveRecord({type:'expense',id:'cc-'+card.id+'-purchase',source:card.source,category:card.category,date:card.purchaseDate,amount:card.purchaseAmount,notes:'One-time card purchase · '+card.card+' · Card record '+card.id,paymentMethod:card.card+' Credit Card',creditCardId:card.id,installmentNo:'',origin:'Credit Card'});
 }
-async function markCardEmiPaid(id){
+async function postCardEmiToExpenses(id){
   const card=data.creditCards.find(x=>x.id===id);if(!card||card.paymentType!=='EMI')return;
-  if(card.paidInstallments>=card.emiTenure){toast('All instalments for this purchase are already paid.');return}
-  const next=card.paidInstallments+1;
-  if(!confirm('Mark EMI '+next+' of '+card.emiTenure+' as paid for '+money(card.monthlyEmi)+'? This will add one linked expense row.'))return;
+  if(card.installmentsPosted>=card.emiTenure){toast('All EMI charges have already been posted to Expenses.');return}
+  const next=card.installmentsPosted+1,chargeDate=addMonthsToDate(card.emiStartDate,next-1);
+  if(!chargeDate){toast('Please check the first EMI date for this purchase.');return}
+  if(chargeDate>today()){toast('The next EMI charge is scheduled for '+formatShortDate(chargeDate)+'. It is not due to be posted yet.');return}
+  if(!confirm('Post EMI '+next+' of '+card.emiTenure+' for '+money(card.monthlyEmi)+' to Expenses dated '+formatShortDate(chargeDate)+'? This adds the charge to its 17th–16th statement cycle. It does NOT mark the credit card bill as paid.'))return;
   const expenseId='cc-'+card.id+'-emi-'+next;
-  await saveRecord({type:'expense',id:expenseId,source:card.source+' (EMI '+next+'/'+card.emiTenure+')',category:card.category,date:today(),amount:card.monthlyEmi,notes:'Credit card EMI '+next+'/'+card.emiTenure+' · Purchase '+card.id,paymentMethod:card.card+' Credit Card',creditCardId:card.id,installmentNo:next,origin:'Credit Card EMI'});
-  card.paidInstallments=next;
+  await saveRecord({type:'expense',id:expenseId,source:card.source+' (EMI '+next+'/'+card.emiTenure+')',category:card.category,date:chargeDate,amount:card.monthlyEmi,notes:'Credit card EMI charge '+next+'/'+card.emiTenure+' · Purchase '+card.id,paymentMethod:card.card+' Credit Card',creditCardId:card.id,installmentNo:next,origin:'Credit Card EMI'});
+  card.installmentsPosted=next;
   await saveCreditCardRow(card);
   await loadData(true);
-  toast('EMI payment recorded in Expenses.');
+  toast('EMI charge added to Expenses and the relevant statement cycle.');
 }
 async function addCreditCardPurchase(event){
   event.preventDefault();
@@ -67,13 +129,13 @@ async function addCreditCardPurchase(event){
   if(!v.source?.trim()||!v.purchaseDate||!(amount>0)){toast('Enter a description, purchase date and valid amount.');return}
   const tenure=type==='EMI'?Number(v.emiTenure):0,monthly=type==='EMI'?Number(v.monthlyEmi):0;
   if(type==='EMI'&&(!tenure||!(monthly>0)||!v.emiStartDate)){toast('For EMI, enter the tenure, monthly instalment and first EMI date.');return}
-  const card={id:crypto.randomUUID(),card:v.card,paymentType:type,source:v.source.trim(),category:v.category||'Other expenses',purchaseDate:v.purchaseDate,purchaseAmount:amount,emiTenure:tenure,monthlyEmi:monthly,emiStartDate:v.emiStartDate||'',paidInstallments:0,notes:v.notes||''};
+  const card={id:crypto.randomUUID(),card:v.card,paymentType:type,source:v.source.trim(),category:v.category||'Other expenses',purchaseDate:v.purchaseDate,purchaseAmount:amount,emiTenure:tenure,monthlyEmi:monthly,emiStartDate:v.emiStartDate||'',installmentsPosted:0,notes:v.notes||''};
   const btn=$('saveCardPurchaseBtn');btn.disabled=true;btn.textContent='Saving…';
   try{
     await saveCreditCardRow(card);
     if(type==='One-time')await postCardPurchaseExpense(card);
     form.reset();form.elements.purchaseDate.value=today();form.elements.emiStartDate.value=today();form.elements.emiTenure.value='12';$('monthlyEmiInput').dataset.manual='false';$('emiFields').hidden=true;
-    await loadData(true);navigate('creditCards');toast(type==='One-time'?'Purchase saved and linked to Expenses.':'EMI purchase saved. Mark each instalment paid to send it to Expenses.');
+    await loadData(true);navigate('creditCards');toast(type==='One-time'?'Purchase saved and linked to Expenses.':'EMI purchase saved. Post each EMI charge when it appears on your statement.');
   }catch(err){toast(err.message||'Could not save the credit card purchase.');console.error(err);await loadData(true)}
   finally{btn.disabled=false;btn.textContent='Save Purchase'}
 }
@@ -125,17 +187,56 @@ function renderCreditCards(){
   const period=quarterInfo(),qExpenses=quarterRows(data.expense,period.keys);
   const spendFor=card=>total(qExpenses.filter(x=>x.paymentMethod===card+' Credit Card'));
   $('axisSpend').textContent=money(spendFor('AXIS'));$('iciciSpend').textContent=money(spendFor('ICICI'));$('hdfcSpend').textContent=money(spendFor('HDFC'));
-  $('monthlyEmiTotal').textContent=money(data.creditCards.filter(c=>c.paymentType==='EMI'&&c.paidInstallments<c.emiTenure).reduce((sum,c)=>sum+c.monthlyEmi,0));
+  $('monthlyEmiTotal').textContent=money(data.creditCards.filter(c=>c.paymentType==='EMI'&&c.installmentsPosted<c.emiTenure).reduce((sum,c)=>sum+c.monthlyEmi,0));
   const body=$('creditCardsTableBody'),rows=data.creditCards.slice().sort((a,b)=>(b.purchaseDate||'').localeCompare(a.purchaseDate||''));
-  if(!rows.length){body.innerHTML='<tr><td colspan="10" class="empty">No credit card purchases yet. Add an AXIS, ICICI or HDFC transaction above.</td></tr>';return}
-  body.innerHTML=rows.map(c=>{
-    const paid=Math.min(c.paidInstallments,c.emiTenure),remaining=Math.max(0,c.emiTenure-paid),outstanding=c.paymentType==='EMI'?remaining*c.monthlyEmi:0,nextDue=c.paymentType==='EMI'&&remaining?addMonthsToDate(c.emiStartDate,paid):'—';
-    const linked=data.expense.some(x=>x.creditCardId===c.id);
-    const type=c.paymentType==='EMI'?'EMI':'One-time',plan=c.paymentType==='EMI'?money(c.monthlyEmi)+' × '+c.emiTenure:'—',paidText=c.paymentType==='EMI'?paid+'/'+c.emiTenure:'—',outstandingText=c.paymentType==='EMI'?money(outstanding):'—';
-    const action=c.paymentType==='EMI'?(remaining?'<button class="btn btn-small btn-green mark-card-emi" data-i="'+esc(c.id)+'">Mark EMI '+(paid+1)+' paid</button>':'<span class="card-linked-status">Completed</span>'):(linked?'<span class="card-linked-status">✓ Linked to Expenses</span>':'<span class="card-linked-status pending">Link pending</span>');
-    return '<tr><td><strong>'+esc(c.card)+'</strong></td><td>'+type+'</td><td>'+esc(c.source)+'</td><td>'+esc(c.purchaseDate)+'</td><td class="amount">'+money(c.purchaseAmount)+'</td><td>'+plan+'</td><td>'+paidText+'</td><td class="amount">'+outstandingText+'</td><td>'+esc(nextDue)+'</td><td>'+action+'</td></tr>';
+  if(!rows.length)body.innerHTML='<tr><td colspan="10" class="empty">No credit card purchases yet. Add an AXIS, ICICI or HDFC transaction above.</td></tr>';
+  else{
+    body.innerHTML=rows.map(c=>{
+      const posted=Math.min(c.installmentsPosted,c.emiTenure),remaining=Math.max(0,c.emiTenure-posted),outstanding=c.paymentType==='EMI'?remaining*c.monthlyEmi:0,nextDate=c.paymentType==='EMI'&&remaining?addMonthsToDate(c.emiStartDate,posted):'—';
+      const linked=data.expense.some(x=>x.creditCardId===c.id),type=c.paymentType==='EMI'?'EMI':'One-time',plan=c.paymentType==='EMI'?money(c.monthlyEmi)+' × '+c.emiTenure:'—',postedText=c.paymentType==='EMI'?posted+'/'+c.emiTenure:'—',outstandingText=c.paymentType==='EMI'?money(outstanding):'—';
+      const canPost=c.paymentType==='EMI'&&remaining&&nextDate!=='—'&&nextDate<=today();
+      const action=c.paymentType==='EMI'?(remaining?(canPost?'<button class="btn btn-small btn-green post-card-emi" data-i="'+esc(c.id)+'">Post EMI '+(posted+1)+' to Expenses</button>':'<span class="card-linked-status pending">Next EMI '+formatShortDate(nextDate)+'</span>'):'<span class="card-linked-status">All EMIs posted</span>'):(linked?'<span class="card-linked-status">✓ Linked to Expenses</span>':'<span class="card-linked-status pending">Link pending</span>');
+      return '<tr><td><strong>'+esc(c.card)+'</strong></td><td>'+type+'</td><td>'+esc(c.source)+'</td><td>'+esc(c.purchaseDate)+'</td><td class="amount">'+money(c.purchaseAmount)+'</td><td>'+plan+'</td><td>'+postedText+'</td><td class="amount">'+outstandingText+'</td><td>'+esc(nextDate==='—'?'—':formatShortDate(nextDate))+'</td><td>'+action+'</td></tr>';
+    }).join('');
+    body.querySelectorAll('.post-card-emi').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{await postCardEmiToExpenses(btn.dataset.i)}catch(err){toast(err.message||'Could not post EMI charge.');console.error(err)}finally{btn.disabled=false}});
+  }
+  renderCardBills();
+}
+function paymentWindowLabel(b){return formatShortDate(b.paymentStart)+' – '+formatShortDate(b.paymentEnd)}
+function renderCardBills(){
+  const body=$('cardBillsTableBody'),select=$('billSelect'),rows=data.cardBills.slice().sort((a,b)=>(b.statementDate||'').localeCompare(a.statementDate||''));
+  const previous=select.value;
+  select.innerHTML=rows.length?'<option value="">Select a statement…</option>'+rows.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.card+' · Statement '+formatShortDate(b.statementDate)+' · Pay '+paymentWindowLabel(b))+'</option>').join(''):'<option value="">No statements yet</option>';
+  if(rows.some(b=>b.id===previous))select.value=previous;
+  if(!rows.length){body.innerHTML='<tr><td colspan="10" class="empty">No statements yet. Credit card purchases are grouped after the 16th statement closing date.</td></tr>';return}
+  body.innerHTML=rows.map(b=>{
+    const status=cardBillStatus(b),statusClass=status==='Paid'?'bill-paid':status==='Paid late'?'bill-late':status==='Overdue'?'bill-overdue':status==='Partially paid'?'bill-partial':'bill-upcoming';
+    return '<tr><td><strong>'+esc(b.card)+'</strong></td><td>'+formatShortDate(b.cycleStart)+' – '+formatShortDate(b.cycleEnd)+'</td><td>'+formatShortDate(b.statementDate)+'</td><td class="amount">'+money(b.trackedExpenses)+'</td><td class="amount">'+money(b.statementAmount)+'</td><td>'+paymentWindowLabel(b)+'</td><td class="amount">'+money(b.amountPaid)+'</td><td>'+formatShortDate(b.paymentDate)+'</td><td><span class="bill-status '+statusClass+'">'+status+'</span></td><td><button class="btn btn-small edit-bill-payment" data-i="'+esc(b.id)+'">Update payment</button></td></tr>';
   }).join('');
-  body.querySelectorAll('.mark-card-emi').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{await markCardEmiPaid(btn.dataset.i)}catch(err){toast(err.message||'Could not record the EMI payment.');console.error(err)}finally{btn.disabled=false}});
+  body.querySelectorAll('.edit-bill-payment').forEach(btn=>btn.onclick=()=>populateBillPaymentForm(btn.dataset.i));
+  if(!select.value&&rows.length)select.value=rows[0].id;
+  if(select.value)populateBillPaymentForm(select.value,false);
+}
+function populateBillPaymentForm(id,focus=false){
+  const bill=data.cardBills.find(x=>x.id===id);if(!bill)return;
+  $('billSelect').value=bill.id;$('billStatementAmount').value=Number(bill.statementAmount)||Number(bill.trackedExpenses)||'';
+  $('billAmountPaid').value=Number(bill.amountPaid)||0;$('billPaymentDate').value=bill.paymentDate||'';
+  $('billPaymentNotes').value=bill.notes||'';
+  if(focus)$('cardBillPaymentForm').scrollIntoView({behavior:'smooth',block:'center'});
+}
+async function saveCardBillPayment(event){
+  event.preventDefault();
+  const v=Object.fromEntries(new FormData($('cardBillPaymentForm'))),bill=data.cardBills.find(x=>x.id===v.billId);
+  if(!bill){toast('Select a statement first.');return}
+  const statementAmount=Number(v.statementAmount),amountPaid=Number(v.amountPaid);
+  if(!(statementAmount>0)||amountPaid<0){toast('Enter a valid statement amount and amount paid.');return}
+  if(amountPaid>statementAmount+.005){toast('Total paid cannot exceed the statement amount.');return}
+  if(amountPaid>0&&!v.paymentDate){toast('Enter the date the bill payment was made.');return}
+  bill.statementAmount=statementAmount;bill.amountPaid=amountPaid;bill.paymentDate=amountPaid>0?v.paymentDate:'';bill.notes=v.notes||'';bill.status=cardBillStatus(bill);
+  const btn=$('saveBillPaymentBtn');btn.disabled=true;btn.textContent='Saving…';
+  try{await saveCardBill(bill);await loadData(true);populateBillPaymentForm(bill.id);toast('Card bill payment saved. No duplicate expense was created.')}
+  catch(err){toast(err.message||'Could not save card bill payment.');console.error(err)}
+  finally{btn.disabled=false;btn.textContent='Save Bill Payment'}
 }
 function renderAll(){renderDashboard();renderTables();renderPresets();renderCreditCards()}
 function navigate(tab){document.querySelectorAll('.tab-page').forEach(x=>x.classList.remove('active-page'));document.querySelectorAll('.tab-trigger').forEach(x=>x.classList.toggle('active-tab',x.dataset.tab===tab));$('tabContent'+tab)?.classList.add('active-page')}
@@ -146,5 +247,5 @@ function parseCSV(text){const out=[];let row=[],f='',q=false;for(let i=0;i<text.
 function csvDate(v){v=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;const m=v.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');const d=new Date(v);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 async function importBank(e){const file=e.target.files[0];if(!file)return;try{const rows=parseCSV(await file.text()),h=rows[0].map(x=>x.toLowerCase().trim()),find=a=>h.findIndex(x=>a.some(y=>x.includes(y))),di=find(['date']),si=find(['description','narration','particular','details']),de=find(['debit','withdrawal']),cr=find(['credit','deposit']),am=find(['amount']);if(rows.length<2||di<0||si<0||(de<0&&cr<0&&am<0))throw Error('CSV needs Date, Description and Debit/Credit or Amount columns.');const num=v=>Math.abs(Number(String(v||'').replace(/[₹,\s()]/g,'')))||0,list=[];rows.slice(1).forEach(r=>{const date=csvDate(r[di]),source=r[si]||'Bank transaction';if(!date)return;if(de>=0||cr>=0){if(num(r[de]))list.push({type:'expense',source,category:'Other expenses',date,amount:num(r[de]),origin:'CSV Import'});if(num(r[cr]))list.push({type:'income',source,category:'Misc',date,amount:num(r[cr]),origin:'CSV Import'})}else if(num(r[am]))list.push({type:String(r[am]).includes('-')?'expense':'income',source,category:'Misc',date,amount:num(r[am]),origin:'CSV Import'})});if(!list.length)throw Error('No usable transactions found.');if(!confirm('Import '+list.length+' transactions?'))return;for(const r of list)await saveRecord(r);await loadData(true);toast('Imported '+list.length+' transactions.')}catch(err){toast(err.message)}finally{e.target.value=''}}
 function exportCsv(){const rows=[['Type','Source','Category','Date','Amount','Current Value','Notes','Payment Method']];['income','expense','savings'].forEach(t=>data[t].forEach(r=>rows.push([t,r.source,r.category,r.date,r.amount,r.currentValue,r.notes,r.paymentMethod||''])));const blob=new Blob([rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='My-Finance-Transactions.csv';a.click();URL.revokeObjectURL(url)}
-function init(){ $('clientIdInput').value=cfg.clientId||'';$('spreadsheetInput').value=cfg.spreadsheetId||'';if(cfg.spreadsheetId){$('sheetLink').href='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit';$('sheetLink').hidden=false} $('saveSettingsBtn').onclick=()=>{if(saveSettings())toast('Settings saved. Now tap Connect Google.')};$('connectBtn').onclick=connectGoogle;$('settingsBtn').onclick=()=>$('setupPanel').hidden=!$('setupPanel').hidden;$('refreshBtn').onclick=()=>loadData(false);$('monthFilter').value=data.month;$('monthFilter').onchange=e=>{data.month=e.target.value||today().slice(0,7);renderDashboard();renderCreditCards()};document.querySelectorAll('.tab-trigger').forEach(b=>b.onclick=()=>navigate(b.dataset.tab));['income','expense','savings'].forEach(t=>{$(t+'Form').elements.date.value=today();$(t+'Form').onsubmit=e=>submitForm(t,e)});$('expenseForm').elements.paymentMethod.value='Cash / UPI / Bank';$('creditCardForm').elements.purchaseDate.value=today();$('creditCardForm').elements.emiStartDate.value=today();const toggleEmi=()=>{$('emiFields').hidden=$('cardPaymentType').value!=='EMI'};$('cardPaymentType').onchange=toggleEmi;const updateEmi=()=>{const amount=Number($('cardPurchaseAmount').value),tenure=Number($('emiTenure').value)||1;if(amount>0&&$('monthlyEmiInput')?.dataset.manual!=='true')$('monthlyEmiInput').value=(amount/tenure).toFixed(2)};$('cardPurchaseAmount').oninput=()=>{$('monthlyEmiInput').dataset.manual='false';updateEmi()};$('emiTenure').onchange=()=>{$('monthlyEmiInput').dataset.manual='false';updateEmi()};$('monthlyEmiInput').oninput=()=>$('monthlyEmiInput').dataset.manual='true';$('creditCardForm').onsubmit=addCreditCardPurchase;$('viewCardExpensesBtn').onclick=()=>navigate('expense');$('addSelectedBtn').onclick=async()=>{const chosen=[...document.querySelectorAll('.fast-check:checked')].map(x=>data.presets.find(p=>p.id===x.dataset.i)).filter(Boolean);if(!chosen.length){toast('Select at least one quick-add item.');return}try{for(const p of chosen)await saveRecord({type:'expense',source:p.name,category:p.category,date:today(),amount:p.amount,notes:'Quick add',paymentMethod:'Cash / UPI / Bank',origin:'Fast Add'});await loadData(true);toast('Quick expenses added.')}catch(e){toast(e.message)}};$('addPresetBtn').onclick=async()=>{const name=prompt('Quick expense name:');if(!name)return;const amount=Number(prompt('Amount in INR:'));if(!(amount>0)){toast('Enter an amount above zero.');return}try{await savePreset({name,amount,category:prompt('Category:','Utilities and bills')||'Other expenses',enabled:true});await loadData(true)}catch(e){toast(e.message)}};$('bankStatementFile').onchange=importBank;$('exportBtn').onclick=exportCsv}
+function init(){ $('clientIdInput').value=cfg.clientId||'';$('spreadsheetInput').value=cfg.spreadsheetId||'';if(cfg.spreadsheetId){$('sheetLink').href='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit';$('sheetLink').hidden=false} $('saveSettingsBtn').onclick=()=>{if(saveSettings())toast('Settings saved. Now tap Connect Google.')};$('connectBtn').onclick=connectGoogle;$('settingsBtn').onclick=()=>$('setupPanel').hidden=!$('setupPanel').hidden;$('refreshBtn').onclick=()=>loadData(false);$('monthFilter').value=data.month;$('monthFilter').onchange=e=>{data.month=e.target.value||today().slice(0,7);renderDashboard();renderCreditCards()};document.querySelectorAll('.tab-trigger').forEach(b=>b.onclick=()=>navigate(b.dataset.tab));['income','expense','savings'].forEach(t=>{$(t+'Form').elements.date.value=today();$(t+'Form').onsubmit=e=>submitForm(t,e)});$('expenseForm').elements.paymentMethod.value='Cash / UPI / Bank';$('creditCardForm').elements.purchaseDate.value=today();$('creditCardForm').elements.emiStartDate.value=today();const toggleEmi=()=>{$('emiFields').hidden=$('cardPaymentType').value!=='EMI'};$('cardPaymentType').onchange=toggleEmi;const updateEmi=()=>{const amount=Number($('cardPurchaseAmount').value),tenure=Number($('emiTenure').value)||1;if(amount>0&&$('monthlyEmiInput')?.dataset.manual!=='true')$('monthlyEmiInput').value=(amount/tenure).toFixed(2)};$('cardPurchaseAmount').oninput=()=>{$('monthlyEmiInput').dataset.manual='false';updateEmi()};$('emiTenure').onchange=()=>{$('monthlyEmiInput').dataset.manual='false';updateEmi()};$('monthlyEmiInput').oninput=()=>$('monthlyEmiInput').dataset.manual='true';$('creditCardForm').onsubmit=addCreditCardPurchase;$('cardBillPaymentForm').onsubmit=saveCardBillPayment;$('billSelect').onchange=e=>populateBillPaymentForm(e.target.value);$('viewCardExpensesBtn').onclick=()=>navigate('expense');$('addSelectedBtn').onclick=async()=>{const chosen=[...document.querySelectorAll('.fast-check:checked')].map(x=>data.presets.find(p=>p.id===x.dataset.i)).filter(Boolean);if(!chosen.length){toast('Select at least one quick-add item.');return}try{for(const p of chosen)await saveRecord({type:'expense',source:p.name,category:p.category,date:today(),amount:p.amount,notes:'Quick add',paymentMethod:'Cash / UPI / Bank',origin:'Fast Add'});await loadData(true);toast('Quick expenses added.')}catch(e){toast(e.message)}};$('addPresetBtn').onclick=async()=>{const name=prompt('Quick expense name:');if(!name)return;const amount=Number(prompt('Amount in INR:'));if(!(amount>0)){toast('Enter an amount above zero.');return}try{await savePreset({name,amount,category:prompt('Category:','Utilities and bills')||'Other expenses',enabled:true});await loadData(true)}catch(e){toast(e.message)}};$('bankStatementFile').onchange=importBank;$('exportBtn').onclick=exportCsv}
 init();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);status(cfg.clientId&&cfg.spreadsheetId?'Ready · tap Connect Google':'Setup required',false);

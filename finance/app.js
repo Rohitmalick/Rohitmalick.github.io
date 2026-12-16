@@ -247,7 +247,173 @@ async function deleteRow(type,id){const r=data[type].find(x=>x.id===id);if(!r||!
 async function submitForm(type,e){e.preventDefault();const f=$(type+'Form'),v=Object.fromEntries(new FormData(f)),edit=data.editing[type],r={type,id:edit?.id,baseUpdatedAt:edit?.updatedAt,source:v.source,category:v.category,date:v.date,amount:Number(v.amount),currentValue:type==='savings'?(v.currentValue===''?Number(v.amount):Number(v.currentValue)):'',notes:v.notes||'',paymentMethod:type==='expense'?(v.paymentMethod||'Cash / UPI / Bank'):'',creditCardId:edit?.creditCardId||'',installmentNo:edit?.installmentNo||'',origin:'PWA'},btn=f.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveRecord(r);f.reset();f.elements.date.value=today();if(type==='expense'&&f.elements.paymentMethod)f.elements.paymentMethod.value='Cash / UPI / Bank';delete data.editing[type];btn.textContent='Insert Row';await loadData(true);toast('Saved to Google Sheets.')}catch(err){toast(err.message);await loadData(true)}finally{btn.disabled=false}}
 function parseCSV(text){const out=[];let row=[],f='',q=false;for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];if(c==='"'&&q&&n==='"'){f+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){row.push(f);f=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&n==='\n')i++;row.push(f);if(row.some(x=>x.trim()))out.push(row);row=[];f=''}else f+=c}row.push(f);if(row.some(x=>x.trim()))out.push(row);return out}
 function csvDate(v){v=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;const m=v.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');const d=new Date(v);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-async function importBank(e){const file=e.target.files[0];if(!file)return;try{const rows=parseCSV(await file.text()),h=rows[0].map(x=>x.toLowerCase().trim()),find=a=>h.findIndex(x=>a.some(y=>x.includes(y))),di=find(['date']),si=find(['description','narration','particular','details']),de=find(['debit','withdrawal']),cr=find(['credit','deposit']),am=find(['amount']);if(rows.length<2||di<0||si<0||(de<0&&cr<0&&am<0))throw Error('CSV needs Date, Description and Debit/Credit or Amount columns.');const num=v=>Math.abs(Number(String(v||'').replace(/[₹,\s()]/g,'')))||0,list=[];rows.slice(1).forEach(r=>{const date=csvDate(r[di]),source=r[si]||'Bank transaction';if(!date)return;if(de>=0||cr>=0){if(num(r[de]))list.push({type:'expense',source,category:'Other expenses',date,amount:num(r[de]),origin:'CSV Import'});if(num(r[cr]))list.push({type:'income',source,category:'Misc',date,amount:num(r[cr]),origin:'CSV Import'})}else if(num(r[am]))list.push({type:String(r[am]).includes('-')?'expense':'income',source,category:'Misc',date,amount:num(r[am]),origin:'CSV Import'})});if(!list.length)throw Error('No usable transactions found.');if(!confirm('Import '+list.length+' transactions?'))return;for(const r of list)await saveRecord(r);await loadData(true);toast('Imported '+list.length+' transactions.')}catch(err){toast(err.message)}finally{e.target.value=''}}
+function normalizeHeader(v){return String(v??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()}
+function findHeaderColumn(headers,aliases){
+  const names=headers.map(normalizeHeader);
+  for(const alias of aliases){const i=names.findIndex(n=>n===alias);if(i>=0)return i}
+  for(const alias of aliases){const i=names.findIndex(n=>n.includes(alias));if(i>=0)return i}
+  return -1;
+}
+function findStatementHeader(rows){
+  for(let i=0;i<Math.min(rows.length,35);i++){
+    const h=(rows[i]||[]).map(normalizeHeader);
+    const date=findHeaderColumn(h,['transaction date','txn date','trans date','date','value date','posting date']);
+    const debit=findHeaderColumn(h,['debit amount','amount debited','withdrawal amount','withdrawals','withdrawal','debit','dr amount']);
+    const credit=findHeaderColumn(h,['credit amount','amount credited','deposit amount','deposits','deposit','credit','cr amount']);
+    const amount=findHeaderColumn(h,['transaction amount','txn amount','amount']);
+    const description=findHeaderColumn(h,['transaction description','description','narration','particulars','particular','transaction details','details','remarks','merchant','payee']);
+    if(date>=0&&(debit>=0||credit>=0||amount>=0))return {row:i,date,debit,credit,amount,description,type:findHeaderColumn(h,['transaction type','dr cr','type','indicator'])};
+  }
+  return null;
+}
+function parseStatementDate(value){
+  if(value instanceof Date&&!isNaN(value)){return value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0')+'-'+String(value.getDate()).padStart(2,'0')}
+  if(typeof value==='number'&&value>20000&&value<80000){const d=new Date(Date.UTC(1899,11,30)+value*86400000);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
+  const s=String(value??'').trim();if(!s)return '';
+  let m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+  if(m){let year=Number(m[3]);if(year<100)year+=year<70?2000:1900;return year+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}
+  m=s.match(/^(\d{1,2})[\s-]([A-Za-z]{3,})[\s,-]+(\d{2,4})$/);
+  if(m){let year=Number(m[3]);if(year<100)year+=year<70?2000:1900;const month=new Date(m[2]+' 1, 2000').getMonth();if(!isNaN(month))return year+'-'+String(month+1).padStart(2,'0')+'-'+m[1].padStart(2,'0')}
+  return csvDate(s);
+}
+function statementAmount(value){
+  if(typeof value==='number')return value;
+  const s=String(value??'').trim();if(!s)return 0;
+  const negative=/^\s*\(.*\)\s*$/.test(s)||/^\s*-/.test(s)||/\bDR\b/i.test(s);
+  const digits=s.replace(/[₹,\s]/g,'').replace(/[^0-9.]/g,'');
+  const n=Number(digits);return Number.isFinite(n)?(negative?-n:n):0;
+}
+function parseStatementRows(inputRows,origin){
+  const rows=inputRows.map(r=>Array.isArray(r)?r:[]),layout=findStatementHeader(rows);
+  if(!layout)throw Error('I could not identify the statement columns. Please use a file with Date, Description/Narration and Debit/Credit or Amount column headings.');
+  const out=[];
+  for(const row of rows.slice(layout.row+1)){
+    const date=parseStatementDate(row[layout.date]);if(!date)continue;
+    const source=layout.description>=0?String(row[layout.description]??'').trim():'Bank transaction';
+    const typeText=(layout.type>=0?String(row[layout.type]??''):'')+' '+String(row[layout.amount>=0?layout.amount:layout.debit>=0?layout.debit:layout.credit]??'')+' '+source;
+    if(layout.debit>=0||layout.credit>=0){
+      const debit=layout.debit>=0?Math.abs(statementAmount(row[layout.debit])):0;
+      const credit=layout.credit>=0?Math.abs(statementAmount(row[layout.credit])):0;
+      if(debit>0)out.push({type:'expense',source:source||'Bank withdrawal',category:'Other expenses',date,amount:debit,origin});
+      if(credit>0)out.push({type:'income',source:source||'Bank deposit',category:'Misc',date,amount:credit,origin});
+    }else{
+      const raw=row[layout.amount],signed=statementAmount(raw);if(!signed)continue;
+      const isCredit=/\b(cr|credit|deposit|deposited|refund|interest credited)\b/i.test(typeText)&&!/\b(dr|debit|withdrawal)\b/i.test(typeText);
+      const isDebit=/\b(dr|debit|withdrawal|withdrawn|purchase)\b/i.test(typeText)||signed<0;
+      const income=isCredit&&!isDebit&&signed>0;
+      out.push({type:income?'income':'expense',source:source||'Bank transaction',category:income?'Misc':'Other expenses',date,amount:Math.abs(signed),origin});
+    }
+  }
+  if(!out.length)throw Error('No dated transactions with non-zero debit or credit amounts were found in this file.');
+  return out;
+}
+async function excelStatementRows(file){
+  let XLSX;
+  try{XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs')}
+  catch(e){throw Error('Could not load the Excel reader. Check your internet connection and try again.')}
+  const workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+  let best=null,bestCount=0;
+  for(const name of workbook.SheetNames){
+    const rows=XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:false,defval:''});
+    const header=findStatementHeader(rows);if(!header)continue;
+    const count=rows.slice(header.row+1).filter(row=>parseStatementDate(row[header.date])).length;
+    if(count>bestCount){best=rows;bestCount=count}
+  }
+  if(!best)throw Error('No worksheet contains recognizable Date and Amount/Debit/Credit headings.');
+  return best;
+}
+async function pdfStatementRows(file){
+  let pdfjs;
+  try{pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs')}
+  catch(e){throw Error('Could not load the PDF reader. Check your internet connection and try again.')}
+  pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
+  const pdf=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const output=[['Date','Description','Debit','Credit','Amount','Type']];
+  let extracted=0;const fallbackLines=[];
+  for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+    const page=await pdf.getPage(pageNo),content=await page.getTextContent();
+    const items=(content.items||[]).filter(x=>x.str&&x.str.trim()).map(x=>({str:x.str.trim(),x:x.transform?.[4]||0,y:x.transform?.[5]||0}));
+    items.sort((a,b)=>b.y-a.y||a.x-b.x);
+    const lines=[];
+    for(const item of items){let line=lines.find(x=>Math.abs(x.y-item.y)<3);if(!line){line={y:item.y,items:[]};lines.push(line)}line.items.push(item)}
+    lines.sort((a,b)=>b.y-a.y);
+    fallbackLines.push(...lines.map(line=>line.items.sort((a,b)=>a.x-b.x).map(x=>x.str).join(' ')));
+    const roleOf=text=>{
+      const n=normalizeHeader(text);
+      if(n.includes('value date')||n==='val date'||n.includes('balance'))return 'ignore';
+      if(n.includes('chq')||n.includes('cheque')||n.includes('ref no')||n.includes('reference'))return 'ignore';
+      if(n.includes('withdraw')||n==='debit'||n.includes('debit amount')||n.includes('dr amount'))return 'debit';
+      if(n.includes('deposit')||n==='credit'||n.includes('credit amount')||n.includes('cr amount'))return 'credit';
+      if(n.includes('narration')||n.includes('description')||n.includes('particular')||n==='details'||n==='remarks')return 'description';
+      if(n.includes('date'))return 'date';
+      if(n==='amount'||n.includes('transaction amount'))return 'amount';
+      if(n==='type'||n==='dr cr'||n==='transaction type')return 'type';
+      return '';
+    };
+    const headerLine=lines.find(line=>{
+      const text=line.items.map(x=>x.str).join(' ').toLowerCase();
+      return /date/.test(text)&&/(narration|description|particular|details)/.test(text)&&/(debit|withdrawal|credit|deposit|amount)/.test(text);
+    });
+    if(!headerLine)continue;
+    const anchors=headerLine.items.map(item=>({x:item.x,role:roleOf(item.str)})).filter(a=>a.role&&a.role!=='ignore').sort((a,b)=>a.x-b.x);
+    const unique=anchors.filter((a,i,arr)=>i===0||a.role!==arr[i-1].role);
+    const relevant=unique.filter(a=>['date','description','debit','credit','amount','type'].includes(a.role));
+    if(!relevant.some(a=>a.role==='date')||!relevant.some(a=>a.role==='description'))continue;
+    for(const line of lines){
+      if(line.y>=headerLine.y-2)continue;
+      const cells={date:[],description:[],debit:[],credit:[],amount:[],type:[]};
+      for(const item of line.items){
+        let anchor=null;
+        for(const a of relevant){if(item.x>=a.x-8)anchor=a;else break}
+        if(anchor&&cells[anchor.role])cells[anchor.role].push(item.str);
+      }
+      const date=parseStatementDate((cells.date||[]).join(' '));if(!date)continue;
+      output.push([date,(cells.description||[]).join(' ').trim(),(cells.debit||[]).join(' '),(cells.credit||[]).join(' '),(cells.amount||[]).join(' '),(cells.type||[]).join(' ')]);
+      extracted++;
+    }
+  }
+  if(extracted)return output;
+
+  const fallbackRows=[['Date','Description','Debit','Credit','Amount','Type']];
+  const dateRx=/(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}[\s-][A-Za-z]{3,}[\s,-]+\d{2,4})/;
+  const moneyRx=/(?:₹|INR|Rs\.?)?\s*\(?-?\d[\d,]*(?:\.\d{1,2})?\)?(?:\s*(?:DR|CR))?/gi;
+  for(const line of fallbackLines){
+    const dm=line.match(dateRx);if(!dm)continue;
+    const date=parseStatementDate(dm[0]);if(!date)continue;
+    const rest=line.slice((dm.index||0)+dm[0].length);
+    const tokens=[...rest.matchAll(moneyRx)].filter(m=>/\d/.test(m[0])&&(/[,.₹]|INR|Rs\.|\bDR\b|\bCR\b/i.test(m[0])||m[0].replace(/\D/g,'').length>=3));
+    if(!tokens.length)continue;
+    const tail=tokens.slice(-3),amountToken=tail.length>=2?tail[tail.length-2]:tail[0];
+    const amountText=amountToken[0],prefix=rest.slice(0,amountToken.index).trim(),suffix=tail.length>=2?tail[tail.length-1][0]:'';
+    if(tail.length>=3){
+      const debit=tail[tail.length-3][0],credit=tail[tail.length-2][0];
+      fallbackRows.push([date,prefix,debit,credit,'','']);
+    }else{
+      const isCredit=/\b(cr|credit|deposit|refund)\b/i.test(amountText+' '+prefix);
+      fallbackRows.push([date,prefix,isCredit?'':amountText,isCredit?amountText:'','','']);
+    }
+  }
+  if(fallbackRows.length>1)return fallbackRows;
+  throw Error('This PDF has no extractable statement text. It may be a scanned/image-only PDF. Please export it as Excel/CSV, or convert it to a searchable PDF before importing.');
+}
+async function importBank(e){
+  const file=e.target.files[0];if(!file)return;
+  const extension=(file.name.split('.').pop()||'').toLowerCase();
+  try{
+    let rows,origin='Bank Statement Import';
+    if(extension==='csv'){rows=parseCSV(await file.text());origin='CSV Import'}
+    else if(extension==='xlsx'||extension==='xls'){rows=await excelStatementRows(file);origin='Excel Import'}
+    else if(extension==='pdf'){rows=await pdfStatementRows(file);origin='PDF Import'}
+    else throw Error('Unsupported file. Please choose CSV, XLSX, XLS or PDF.');
+    const list=parseStatementRows(rows,origin);
+    if(!confirm('Found '+list.length+' transactions in '+file.name+'. Import them into Income / Expenses?'))return;
+    for(const row of list)await saveRecord(row);
+    await loadData(true);toast('Imported '+list.length+' transactions from '+extension.toUpperCase()+'.');
+  }catch(err){toast(err.message||'Could not read this bank statement.');console.error(err)}
+  finally{e.target.value=''}
+}
 function exportCsv(){const rows=[['Type','Source','Category','Date','Amount','Current Value','Notes','Payment Method']];['income','expense','savings'].forEach(t=>data[t].forEach(r=>rows.push([t,r.source,r.category,r.date,r.amount,r.currentValue,r.notes,r.paymentMethod||''])));const blob=new Blob([rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='My-Finance-Transactions.csv';a.click();URL.revokeObjectURL(url)}
 function init(){ $('clientIdInput').value=cfg.clientId||'';$('spreadsheetInput').value=cfg.spreadsheetId||'';if(cfg.spreadsheetId){$('sheetLink').href='https://docs.google.com/spreadsheets/d/'+cfg.spreadsheetId+'/edit';$('sheetLink').hidden=false} $('saveSettingsBtn').onclick=()=>{if(saveSettings())toast('Settings saved. Now tap Connect Google.')};$('connectBtn').onclick=connectGoogle;$('settingsBtn').onclick=()=>$('setupPanel').hidden=!$('setupPanel').hidden;$('refreshBtn').onclick=()=>loadData(false);$('monthFilter').value=data.month;$('monthFilter').onchange=e=>{data.month=e.target.value||today().slice(0,7);renderDashboard();renderCreditCards()};document.querySelectorAll('.tab-trigger').forEach(b=>b.onclick=()=>navigate(b.dataset.tab));['income','expense','savings'].forEach(t=>{$(t+'Form').elements.date.value=today();$(t+'Form').onsubmit=e=>submitForm(t,e)});$('expenseForm').elements.paymentMethod.value='Cash / UPI / Bank';$('creditCardForm').elements.purchaseDate.value=today();$('creditCardForm').elements.emiStartDate.value=today();const toggleEmi=()=>{$('emiFields').hidden=$('cardPaymentType').value!=='EMI'};$('cardPaymentType').onchange=toggleEmi;const updateEmi=()=>{const amount=Number($('cardPurchaseAmount').value),tenure=Number($('emiTenure').value)||1;if(amount>0&&$('monthlyEmiInput')?.dataset.manual!=='true')$('monthlyEmiInput').value=(amount/tenure).toFixed(2)};$('cardPurchaseAmount').oninput=()=>{$('monthlyEmiInput').dataset.manual='false';updateEmi()};$('emiTenure').onchange=()=>{$('monthlyEmiInput').dataset.manual='false';updateEmi()};$('monthlyEmiInput').oninput=()=>$('monthlyEmiInput').dataset.manual='true';$('creditCardForm').onsubmit=addCreditCardPurchase;$('cardBillPaymentForm').onsubmit=saveCardBillPayment;$('billSelect').onchange=e=>populateBillPaymentForm(e.target.value);$('viewCardExpensesBtn').onclick=()=>navigate('expense');$('addSelectedBtn').onclick=async()=>{const chosen=[...document.querySelectorAll('.fast-check:checked')].map(x=>data.presets.find(p=>p.id===x.dataset.i)).filter(Boolean);if(!chosen.length){toast('Select at least one quick-add item.');return}try{for(const p of chosen)await saveRecord({type:'expense',source:p.name,category:p.category,date:today(),amount:p.amount,notes:'Quick add',paymentMethod:'Cash / UPI / Bank',origin:'Fast Add'});await loadData(true);toast('Quick expenses added.')}catch(e){toast(e.message)}};$('addPresetBtn').onclick=async()=>{const name=prompt('Quick expense name:');if(!name)return;const amount=Number(prompt('Amount in INR:'));if(!(amount>0)){toast('Enter an amount above zero.');return}try{await savePreset({name,amount,category:prompt('Category:','Utilities and bills')||'Other expenses',enabled:true});await loadData(true)}catch(e){toast(e.message)}};$('bankStatementFile').onchange=importBank;$('exportBtn').onclick=exportCsv}
 init();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);status(cfg.clientId&&cfg.spreadsheetId?'Ready · tap Connect Google':'Setup required',false);

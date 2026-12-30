@@ -171,11 +171,11 @@ async function addCreditCardPurchase(event){
 async function savePreset(p){const rows=await readSheet('Fast Add','A1:F'),id=p.id||crypto.randomUUID(),row=[id,p.name,p.category||'Other expenses',Number(p.amount),p.enabled!==false,new Date().toISOString()],i=rows.findIndex((x,n)=>n>0&&String(x[0])===String(id));if(i>0)await api('/values/'+encodeURIComponent('Fast Add!A'+(i+1)+':F'+(i+1))+'?valueInputOption=USER_ENTERED','PUT',{values:[row]});else await api('/values/'+encodeURIComponent('Fast Add!A:F')+':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS','POST',{values:[row]})}
 async function removePreset(id){const rows=await readSheet('Fast Add','A1:F'),i=rows.findIndex((x,n)=>n>0&&String(x[0])===String(id));if(i>0){rows[i][4]=false;rows[i][5]=new Date().toISOString();await api('/values/'+encodeURIComponent('Fast Add!A'+(i+1)+':F'+(i+1))+'?valueInputOption=USER_ENTERED','PUT',{values:[rows[i]]})}}
 function addDaysToDate(dateText,days){const d=new Date(dateText+'T12:00:00');if(isNaN(d))return '';d.setDate(d.getDate()+days);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function isSalaryEntry(row){return /\\bsalary\\b/i.test(String(row.source||''))}
+function isSalaryEntry(row){return /\bsalary\b/i.test(String(row.source||''))}
 function salaryCyclePeriods(){
-  const salaryDates=[...new Set(data.income.filter(isSalaryEntry).map(row=>row.date).filter(date=>/^\\d{4}-\\d{2}-\\d{2}$/.test(date)))].sort();
+  const salaryDates=[...new Set(data.income.filter(isSalaryEntry).map(row=>row.date).filter(date=>/^\d{4}-\\d{2}-\\d{2}$/.test(date)))].sort();
   if(!salaryDates.length)return [];
-  const transactionDates=[...data.income,...data.expense,...data.savings].map(row=>row.date).filter(date=>/^\\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
+  const transactionDates=[...data.income,...data.expense,...data.savings].map(row=>row.date).filter(date=>/^\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
   const periods=[],firstSalary=salaryDates[0],before=transactionDates.filter(date=>date<firstSalary);
   if(before.length){
     const start=before[0],end=addDaysToDate(firstSalary,-1);

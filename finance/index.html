@@ -8,23 +8,23 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="../icon.png" type="image/png">
   <link rel="apple-touch-icon" href="../icon.png">
-  <link rel="stylesheet" href="./styles.css?v=payment-reminders-20261216-1">
+  <link rel="stylesheet" href="./styles.css?v=salary-cycles-20261230-1">
   <title>My Finance — Personal Budget Tracker</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="./app.js?v=payment-reminders-20261216-1" defer></script>
+  <script src="./app.js?v=salary-cycles-20261230-1" defer></script>
 </head>
 <body>
   <main class="main-wrapper">
     <header class="top-navbar">
       <div class="brand">
         <h1>Budget Tracker</h1>
-        <small id="periodSubtitle">Quarterly money overview · INR (₹)</small>
+        <small id="periodSubtitle">Salary-based monthly budget · INR (₹)</small>
       </div>
       <div class="header-tools">
         <div class="period-control">
-          <label for="monthFilter">Report period</label>
-          <input id="monthFilter" type="month" aria-label="Choose a month within the quarter">
-          <span id="quarterLabel" class="quarter-pill">Q4 2026</span>
+          <label for="monthFilter">Pay-cycle date</label>
+          <input id="monthFilter" type="date" aria-label="Choose a date to view its salary cycle">
+          <span id="quarterLabel" class="quarter-pill">PAY CYCLE</span>
         </div>
         <div class="nav-actions">
           <span id="syncStatus" class="sync-pill">Not connected</span>
@@ -65,12 +65,12 @@
         <article class="metric-card card-inc">
           <small>TOTAL INCOME</small>
           <h2 id="sumIncome">₹0.00</h2>
-          <p id="incomeMeta">0 deposits this quarter</p>
+          <p id="incomeMeta">0 deposits in this cycle</p>
         </article>
         <article class="metric-card card-exp">
           <small>TOTAL EXPENSES</small>
           <h2 id="sumExpenses">₹0.00</h2>
-          <p id="expensesMeta">0 transactions this quarter</p>
+          <p id="expensesMeta">0 transactions in this cycle</p>
         </article>
         <article class="metric-card card-sav">
           <small>NET SAVINGS</small>
@@ -95,13 +95,13 @@
               </div>
             </div>
             <div id="expenseLegend" class="donut-legend">
-              <span class="muted">No expenses for this quarter yet.</span>
+              <span class="muted">No expenses for this pay cycle yet.</span>
             </div>
           </div>
         </section>
 
         <section class="chart-card">
-          <h2>Month-over-Month Spending</h2>
+          <h2 id="monthChartTitle">Recent salary cycles</h2>
           <div id="monthChart" class="month-chart">
             <div class="empty-chart">Connect Google Sheets to see monthly activity.</div>
           </div>
@@ -132,7 +132,7 @@
 
       <div class="dashboard-lower">
         <section class="panel"><h3>Expense breakdown</h3><div id="expenseBreakdown" class="notice">No expenses for this quarter yet.</div></section>
-        <section class="panel"><h3>Savings value overview</h3><div id="savingsOverview" class="notice">No savings recorded for this quarter yet.</div></section>
+        <section class="panel"><h3>Savings value overview</h3><div id="savingsOverview" class="notice">No savings recorded for this pay cycle yet.</div></section>
       </div>
 
       <section class="import-block">

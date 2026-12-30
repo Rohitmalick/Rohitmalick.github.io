@@ -173,9 +173,9 @@ async function removePreset(id){const rows=await readSheet('Fast Add','A1:F'),i=
 function addDaysToDate(dateText,days){const d=new Date(dateText+'T12:00:00');if(isNaN(d))return '';d.setDate(d.getDate()+days);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function isSalaryEntry(row){return /\bsalary\b/i.test(String(row.source||''))}
 function salaryCyclePeriods(){
-  const salaryDates=[...new Set(data.income.filter(isSalaryEntry).map(row=>row.date).filter(date=>/^\d{4}-\\d{2}-\\d{2}$/.test(date)))].sort();
+  const salaryDates=[...new Set(data.income.filter(isSalaryEntry).map(row=>row.date).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)))].sort();
   if(!salaryDates.length)return [];
-  const transactionDates=[...data.income,...data.expense,...data.savings].map(row=>row.date).filter(date=>/^\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
+  const transactionDates=[...data.income,...data.expense,...data.savings].map(row=>row.date).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
   const periods=[],firstSalary=salaryDates[0],before=transactionDates.filter(date=>date<firstSalary);
   if(before.length){
     const start=before[0],end=addDaysToDate(firstSalary,-1);

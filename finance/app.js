@@ -220,7 +220,7 @@ function total(rows){return rows.reduce((a,x)=>a+(Number(x.amount)||0),0)}
 function renderDashboard(){
   const period=reportPeriodFor(data.reportDate||today()),i=rowsInPeriod(data.income,period),e=rowsInPeriod(data.expense,period),s=rowsInPeriod(data.savings,period);
   const incomeTotal=total(i),expenseTotal=total(e),netSavings=incomeTotal-expenseTotal,savingsRate=incomeTotal?netSavings/incomeTotal*100:0;
-  $('periodSubtitle').textContent=periodDisplayDate(period.start)+' – '+periodDisplayDate(period.end)+' · '+(period.salaryBased?'Salary cycle':'Calendar month');
+  $('periodSubtitle').textContent=periodDisplayDate(period.start)+' – '+periodDisplayDate(period.end)+' · '+(period.salaryBased?'Salary cycle':period.cycles.length?'Calendar month · no Salary row for this date':'Calendar month · add a Salary row to start');
   $('quarterLabel').textContent=period.salaryBased?(period.preSalary?'PRE-SALARY':'PAY CYCLE'):'CALENDAR';
   const dateNote=period.rangeNote||'';
   if($('monthFilter'))$('monthFilter').title=dateNote||'Choose any date to view the salary cycle containing it.';
